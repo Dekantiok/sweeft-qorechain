@@ -220,13 +220,7 @@
     }
     @keyframes gridDrift { to { background-position: 44px 44px; } }
     @media (prefers-reduced-motion: reduce) { .grid-lines { animation: none; } }
-    /* Mobile view: centered content (cards keep their grids) */
-    @media (max-width: 767px) {
-        main { max-width: 480px; }
-        main h1, main h2, main p, main .text-muted { text-align: center; }
-        main .flex-wrap { justify-content: center; }
-        main .btn, main .btn-ghost { margin-left: auto; margin-right: auto; }
-    }
+    /* Mobile view: standard left-aligned flow, full width */
     /* Mobile bottom tabs: pin regardless of utility ordering */
     #mobile-tabs {
         position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
