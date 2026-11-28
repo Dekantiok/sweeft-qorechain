@@ -210,7 +210,47 @@
                 "use MetaMask-style wallets for EVM actions, and QoreX for post-quantum signing.</p>";
         }
 
+        html +=
+            '<button id="wallet-pick-phone" style="width:100%;text-align:left;display:flex;' +
+            'gap:12px;align-items:center;border:1px solid #1e293b;border-radius:12px;padding:12px;margin-bottom:10px;' +
+            'cursor:pointer;background:#0b1220;">' +
+            '<div style="width:36px;height:36px;border-radius:10px;background:#134e4a;color:#5eead4;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">P</div>' +
+            '<div style="min-width:0"><div style="color:#e2e8f0;font-weight:600;font-size:14px">Scan with phone</div>' +
+            '<div style="color:#64748b;font-size:12px">Open this page in your phone browser with QoreX installed</div></div>' +
+            "</button>";
+
         body.innerHTML = html;
+
+        const phoneRow = document.getElementById("wallet-pick-phone");
+        phoneRow.addEventListener("click", async () => {
+            try {
+                status("Creating phone session…");
+                const { url, code } = await fetch("/api/wallet/mobile/start/", { headers: { Accept: "application/json" } })
+                    .then((r) => r.json());
+                status(
+                    "Open this link in your phone browser:<br>" +
+                        `<span class="hash" style="word-break:break-all;color:#e2e8f0">${url}</span><br>` +
+                        `<span style="color:#e2e8f0">Code: ${code}</span>` +
+                        "<br><br>Waiting for phone signature…"
+                );
+                const poll = setInterval(async () => {
+                    try {
+                        const r = await fetch(`/api/wallet/mobile/${code}/status/`, { headers: { Accept: "application/json" } })
+                            .then((res) => res.json());
+                        if (r.ok) {
+                            clearInterval(poll);
+                            status("Phone verified — reloading…");
+                            window.location.reload();
+                        } else if (r.status === "expired") {
+                            clearInterval(poll);
+                            status("Phone session expired — press Scan with phone again.");
+                        }
+                    } catch (e) { /* keep polling */ }
+                }, 2000);
+            } catch (err) {
+                status(`Phone session failed: ${err.message || err}`);
+            }
+        });
 
         // Wire the QoreX row: connect when possible, otherwise re-check on click.
         const qorexRow = document.getElementById("wallet-pick-qorex");
@@ -273,17 +313,21 @@
     async function connectQorex() {
         const native = qorexNative();
         if (!native) return;
+        let step = "enable";
         try {
             status("Waiting for QoreX…");
             await native.enable("qorechain-diana");
+            step = "getKey";
             const { bech32Address } = await native.getKey("qorechain-diana");
 
             status("Approve the login message in QoreX…");
+            step = "challenge";
             const challenge = await fetch(
                 `/api/wallet/challenge/?address=${encodeURIComponent(bech32Address)}`,
                 { headers: { Accept: "application/json" } }
             ).then((r) => r.json());
 
+            step = "sign";
             const signature = await native.signArbitrary("qorechain-diana", bech32Address, challenge.message);
             const pqB64 = signature && signature.pq && signature.pq.signature;
             if (!pqB64) throw new Error("QoreX returned no ML-DSA-87 signature part");
@@ -303,9 +347,13 @@
         } catch (err) {
             const message = String((err && err.message) || err);
             const hint = qorexNetworkHint(message);
+            const checklist =
+                "<br><br><span style='color:#64748b'>Checklist: (1) QoreX extension installed and unlocked " +
+                "(2) Network switched to Diana testnet in QoreX (3) ML-DSA-87 key registered + proven " +
+                "(4) Approve the popup in QoreX. Phone has no extension? Use “Scan with phone” above.</span>";
             status(
-                `<span style="color:#fda4af">QoreX: ${message}</span>` +
-                    (hint ? `<br><br><span style="color:#e2e8f0">${hint}</span>` : "")
+                `<span style="color:#fda4af">QoreX (${step}): ${message}</span>` +
+                    (hint ? `<br><br><span style="color:#e2e8f0">${hint}</span>` : "") + checklist
             );
         }
     }

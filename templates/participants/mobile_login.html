@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Phone login: Sweeft{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-md">
+    <h1 class="font-serif text-[28px] leading-[1.1]">Approve login on phone</h1>
+    <p class="mt-2 text-sm text-muted">Sign the login message with QoreX (ML-DSA-87) or your EVM wallet. The desktop browser will connect automatically.</p>
+    <div class="mt-6 rounded-2xl border border-line bg-black/60 p-5">
+        <p class="text-xs uppercase tracking-wider text-muted">Login code</p>
+        <p class="hash mt-1 text-2xl text-ink">{{ code }}</p>
+        <div id="mobile-status" class="mt-4 text-sm text-muted">Waiting for wallet…</div>
+        <button id="mobile-connect" class="btn mt-4 w-full">Sign with wallet</button>
+    </div>
+</div>
+<script nonce="{{ csp_nonce }}">
+const CODE = "{{ code }}";
+document.getElementById("mobile-connect").addEventListener("click", async () => {
+    const statusEl = document.getElementById("mobile-status");
+    statusEl.textContent = "Waiting for wallet…";
+    try {
+        const { bech32Address } = await window.qorex.native.enable("qorechain-diana").then(() => window.qorex.native.getKey("qorechain-diana"));
+        const challenge = await fetch("/api/wallet/mobile/challenge/" + CODE + "/", { headers: { Accept: "application/json" } }).then((r) => r.json());
+        const signature = await window.qorex.native.signArbitrary("qorechain-diana", bech32Address, challenge.message);
+        const result = await fetch("/api/wallet/mobile/" + CODE + "/verify/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content },
+            body: JSON.stringify({ method: "qorex", address: bech32Address, signature_pq_b64: signature.pq.signature, message_signature: JSON.stringify(signature) }),
+        }).then((r) => r.json());
+        if (result.error) throw new Error(result.error);
+        statusEl.textContent = "Signed. Return to your desktop browser.";
+    } catch (err) {
+        statusEl.textContent = "Failed: " + (err.message || err);
+    }
+});
+</script>
+{% endblock %}

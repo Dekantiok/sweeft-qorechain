@@ -274,6 +274,106 @@ def verify(request):
     return JsonResponse({"ok": True, "evm": evm, "qor": qor, "method": method})
 
 
+def _mobile_message(code: str) -> str:
+    issued = int(time.time())
+    expires = issued + CHALLENGE_TTL_SECONDS
+    network = get_network()
+    return (
+        f"Sweeft mobile login\n"
+        f"code: {code}\n"
+        f"chain-id: {network.chain_id}\n"
+        f"issued: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(issued))}\n"
+        f"expires: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(expires))}"
+    )
+
+
+@require_GET
+def mobile_start(request):
+    """Desktop: create a phone-login session; returns its URL + code."""
+    from .models import MobileLoginSession
+
+    code = secrets.token_urlsafe(9)
+    expires = int(time.time()) + CHALLENGE_TTL_SECONDS
+    session = MobileLoginSession.objects.create(
+        code=code, message=_mobile_message(code))
+    url = request.build_absolute_uri(f"/wallet/mobile/{code}/")
+    return JsonResponse({"code": code, "url": url, "expires_in": CHALLENGE_TTL_SECONDS})
+
+
+@require_GET
+def mobile_challenge(request, code: str):
+    """Phone: fetch the login message for a mobile session."""
+    from .models import MobileLoginSession
+
+    try:
+        session = MobileLoginSession.objects.get(code=code)
+    except MobileLoginSession.DoesNotExist:
+        return JsonResponse({"error": "session not found"}, status=404)
+    return JsonResponse({"message": session.message})
+
+
+@require_GET
+def mobile_status(request, code: str):
+    """Desktop: poll until the phone session verifies, then link the session."""
+    from .models import MobileLoginSession
+
+    try:
+        session = MobileLoginSession.objects.get(code=code)
+    except MobileLoginSession.DoesNotExist:
+        return JsonResponse({"error": "session not found"}, status=404)
+    if session.status == MobileLoginSession.Status.VERIFIED:
+        request.session.cycle_key()
+        request.session[SESSION_KEY] = {
+            "evm": session.evm_address, "qor": session.qor_address, "method": session.method}
+        return JsonResponse({"ok": True, "status": "verified"})
+    if session.status == MobileLoginSession.Status.EXPIRED:
+        return JsonResponse({"ok": False, "status": "expired"})
+    return JsonResponse({"ok": False, "status": "pending"})
+
+
+@require_POST
+def mobile_verify(request, code: str):
+    """Phone: submit the wallet signature for a mobile session."""
+    from .models import MobileLoginSession
+
+    try:
+        session = MobileLoginSession.objects.get(code=code)
+    except MobileLoginSession.DoesNotExist:
+        return JsonResponse({"error": "session not found"}, status=404)
+    try:
+        payload = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    method = payload.get("method", "qorex")
+    address = (payload.get("address") or "").strip()
+    from qorsdk.address import bech32_to_hex, hex_to_bech32
+
+    if method == "qorex":
+        ok, reason = _verify_qorex(address, session.message,
+                                   payload.get("signature_pq_b64", ""),
+                                   payload.get("message_signature"))
+    else:
+        ok, reason = _verify_evm(address, session.message, payload.get("signature", ""))
+    if not ok:
+        return JsonResponse({"error": reason}, status=401)
+    try:
+        if address.lower().startswith("qor1"):
+            evm = "0x" + bech32_to_hex(address).lower().replace("0x", "")
+            qor = address
+        else:
+            evm = address
+            qor = hex_to_bech32(address)
+    except Exception:
+        return JsonResponse({"error": "could not convert the address form"}, status=400)
+    session.address = address
+    session.evm_address = evm
+    session.qor_address = qor
+    session.method = method
+    session.status = MobileLoginSession.Status.VERIFIED
+    session.save(update_fields=["address", "evm_address", "qor_address", "method", "status", "updated_at"])
+    return JsonResponse({"ok": True})
+
+
 @require_POST
 def logout(request):
     request.session.pop(SESSION_KEY, None)

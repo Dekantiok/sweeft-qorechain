@@ -54,3 +54,33 @@ class Participant(models.Model):
     @property
     def is_wallet_linked(self) -> bool:
         return bool(self.qor_address or self.evm_address)
+
+
+class MobileLoginSession(models.Model):
+    """Desktop ↔ phone wallet login via a short-lived code.
+
+    The desktop browser creates a session and shows the phone URL; the
+    phone browser runs the normal wallet sign flow and submits the
+    signature to the session. The desktop polls and, on server-verified
+    success, links its own Django session. Signatures are verified with
+    the same server-side routines as the desktop extension flow.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        VERIFIED = "verified", "Verified"
+        EXPIRED = "expired", "Expired"
+
+    code = models.CharField(max_length=32, unique=True, db_index=True)
+    message = models.TextField()
+    address = models.CharField(max_length=90, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    # Wallet result stored after server-side verification (for the poll).
+    evm_address = models.CharField(max_length=42, blank=True)
+    qor_address = models.CharField(max_length=90, blank=True)
+    method = models.CharField(max_length=16, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
