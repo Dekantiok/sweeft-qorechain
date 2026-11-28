@@ -85,7 +85,7 @@
     </div>
 
     <div id="story" class="mt-6">
-        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div class="story-step bento spotlight relative rounded-2xl border border-line bg-black/60 p-4" data-step="0">
                 <div class="text-[12px] uppercase tracking-wider text-muted">Marketplace</div>
                 <h3 class="mt-1 text-[15px] font-semibold">Found and funded</h3>
@@ -143,7 +143,7 @@
         <h2 class="font-serif text-[28px] leading-[1.1]">Fresh listings</h2>
         <a href="/marketplace/" class="btn-ghost">View all</a>
     </div>
-    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
         {% for listing in recent_listings %}
         <a href="{% url 'marketplace:detail' listing.on_chain_id %}" class="card group bento spotlight relative block">
             <div class="flex items-center justify-between">
