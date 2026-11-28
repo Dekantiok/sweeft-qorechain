@@ -6,7 +6,7 @@
 <p class="mt-2 text-sm text-muted">Enter any Diana transaction hash. Sweeft re-verifies the post-quantum gates against live chain state — buyer ML-DSA-87, carrier and verifier signatures, registration, settlement and fee recipients. No mocks.</p>
 <form method="get" class="mt-6 flex flex-col gap-3 sm:flex-row">
 <input name="tx" value="{{ tx_hash }}" placeholder="0x..." class="hash flex-1 rounded-lg border border-line bg-black/60 px-4 py-2 text-sm text-ink placeholder:text-muted" required>
-<button class="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-black hover:bg-red-400" type="submit">Verify</button>
+<button class="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-neutral-300" type="submit">Verify</button>
 </form>
 </div>
 
@@ -22,7 +22,7 @@
 <dt class="text-muted">to</dt><dd class="hash break-all text-muted">{{ result.to|default:"-" }}</dd>
 {% if result.escrow_id is not None %}<dt class="text-muted">escrow</dt><dd class="text-muted">#{{ result.escrow_id }}</dd>{% endif %}
 </dl>
-{% if result.error %}<p class="mt-4 text-xs text-red-400">{{ result.error }}</p>{% endif %}
+{% if result.error %}<p class="mt-4 text-xs text-white font-semibold">{{ result.error }}</p>{% endif %}
 </div>
 
 {% if result.checks %}
