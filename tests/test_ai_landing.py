@@ -39,7 +39,7 @@ class AiLandingTests(TestCase):
         self.assertContains(r, "Connect your wallet to chat")
         # Chat markup exists but starts hidden; the guest prompt is shown.
         self.assertContains(r, 'id="ai-chat-connected" class="p-5 hidden"')
-        self.assertContains(r, 'id="hero-connect" class="btn "')
+        self.assertContains(r, 'id="hero-connect" class="btn press "')
 
     def test_landing_shows_chat_when_connected(self):
         self._connect()

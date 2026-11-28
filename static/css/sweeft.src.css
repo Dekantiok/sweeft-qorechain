@@ -208,6 +208,18 @@
     .bento::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
         background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.12) 48%, rgba(255,255,255,.04) 52%, transparent 65%);
         transform: translateX(-120%); transition: transform .9s cubic-bezier(.22,1,.36,1); }
+    /* Animated grid lines (hero backdrop) */
+    .grid-lines {
+        position: absolute; inset: 0;
+        background-image: linear-gradient(to right, rgba(255,255,255,.05) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(255,255,255,.05) 1px, transparent 1px);
+        background-size: 44px 44px;
+        animation: gridDrift 14s linear infinite;
+        -webkit-mask-image: radial-gradient(ellipse at 50% 40%, black, transparent 85%);
+        mask-image: radial-gradient(ellipse at 50% 40%, black, transparent 85%);
+    }
+    @keyframes gridDrift { to { background-position: 44px 44px; } }
+    @media (prefers-reduced-motion: reduce) { .grid-lines { animation: none; } }
     /* Mobile view: centered content */
     @media (max-width: 767px) {
         main { max-width: 480px; }

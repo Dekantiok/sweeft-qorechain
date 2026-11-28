@@ -4,12 +4,11 @@
 
 {% block content %}
 {# ---- Hero: intro left, paths grid right (Meridian pattern, monochrome) ---- #}
-<section class="spotlight relative overflow-hidden pt-4 sm:pt-8">
-    <div class="hero-lines" aria-hidden="true"></div>
-    <div class="ambient-grid" aria-hidden="true"></div>
-    <div class="ambient-blob ambient-a" aria-hidden="true"></div>
-    <div class="ambient-blob ambient-b" aria-hidden="true"></div>
-    <div class="grid gap-10 md:grid-cols-2 md:gap-12">
+<section class="spotlight relative overflow-hidden">
+    <div class="grid-lines" aria-hidden="true"></div>
+    <div class="relative rounded-3xl border border-line bg-black/60 p-6 sm:p-10 md:p-12">
+        <div class="grid-lines" aria-hidden="true"></div>
+    <div class="relative grid gap-10 md:grid-cols-2 md:gap-12">
         <div class="flex flex-col">
             <h1 class="font-serif leading-[1.05] tracking-[-0.01em] motion-safe:animate-rise" style="font-size: clamp(32px, 3.2vw, 48px);">
                 Every payment has a signature. Money settles on-chain.
