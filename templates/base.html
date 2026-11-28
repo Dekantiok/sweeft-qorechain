@@ -212,7 +212,7 @@
         });
 
         var connect = document.getElementById("connect-wallet");
-        if (connect && window.SweeftWallet) connect.addEventListener("click", function () { SweeftWallet.openModal(); });
+        if (connect && window.SweeftWallet) connect.addEventListener("click", function () { SweeftWallet.connectQorex(); });
         var copy = document.getElementById("copy-address");
         if (copy && window.SweeftWallet) copy.addEventListener("click", function () { SweeftWallet.copyAddress(); });
         var disconnect = document.getElementById("disconnect-wallet");
