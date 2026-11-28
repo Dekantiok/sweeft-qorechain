@@ -185,111 +185,21 @@
               ? "detected — this build does not announce signing; update QoreX"
               : "ML-DSA-87 post-quantum login and signing";
 
+        // QoreX-only (main path). EVM/phone rows removed: the only supported
+        // connect is the QoreX native ML-DSA-87 login.
         let html = optionButton("wallet-pick-qorex", "Q", "QoreX", nativeHint, hasNative && nativeSigningOk);
-
-        // --- EVM wallets (MetaMask-style). QoreX's EVM lane is excluded: per
-        // the official QoreX docs it answers account queries only and cannot
-        // sign or send yet.
-        const signable = evmProviders.filter((entry) => entry.info.rdns !== QOREX_RDNS);
-        const evmEntry =
-            signable.find((entry) => entry.info.rdns === METAMASK_RDNS) ||
-            signable.find((entry) => entry.info.uuid === "legacy-window-ethereum") ||
-            signable[0] ||
-            null;
-        const evmHint = evmEntry
-            ? `detected (${evmEntry.info.name}) — classical signing for EVM actions`
-            : "not detected — install MetaMask, then press this row to re-check";
-        html += optionButton("wallet-pick-evm", "E", "MetaMask / EVM wallet", evmHint, !!evmEntry);
-
-        // Any additional announced EVM wallet (beyond the one shown above).
-        for (const entry of signable) {
-            if (evmEntry && entry === evmEntry) continue;
-            const id = "wallet-pick-evm-" + entry.info.uuid.replace(/[^a-zA-Z0-9-]/g, "");
-            html += optionButton(id, "E", entry.info.name, "classical signing — buy, disputes, voting", true);
-        }
-
-        const qorexEvmSeen = evmProviders.some((entry) => entry.info.rdns === QOREX_RDNS);
-        if (qorexEvmSeen) {
-            html +=
-                '<p style="color:#64748b;font-size:11px;line-height:1.6;margin-top:2px">' +
-                "QoreX's EVM lane is detected but cannot sign transactions yet in this build — " +
-                "use MetaMask-style wallets for EVM actions, and QoreX for post-quantum signing.</p>";
-        }
-
-        html +=
-            '<button id="wallet-pick-phone" style="width:100%;text-align:left;display:flex;' +
-            'gap:12px;align-items:center;border:1px solid #1e293b;border-radius:12px;padding:12px;margin-bottom:10px;' +
-            'cursor:pointer;background:#0b1220;">' +
-            '<div style="width:36px;height:36px;border-radius:10px;background:#134e4a;color:#5eead4;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">P</div>' +
-            '<div style="min-width:0"><div style="color:#e2e8f0;font-weight:600;font-size:14px">Scan with phone</div>' +
-            '<div style="color:#64748b;font-size:12px">Open this page in your phone browser with QoreX installed</div></div>' +
-            "</button>";
 
         body.innerHTML = html;
 
-        const phoneRow = document.getElementById("wallet-pick-phone");
-        phoneRow.addEventListener("click", async () => {
-            try {
-                status("Creating phone session…");
-                const { url, code, qr_svg } = await fetch("/api/wallet/mobile/start/", { headers: { Accept: "application/json" } })
-                    .then((r) => r.json());
-                const qrHtml = qr_svg
-                    ? `<div style="display:flex;justify-content:center;margin:8px 0">${qr_svg}</div>`
-                    : "";
-                status(
-                    "Scan with your phone camera:<br>" + qrHtml +
-                        `<span style="color:#e2e8f0">Code: ${code}</span>` +
-                        `<br><span class="hash" style="word-break:break-all;color:#64748b">${url}</span>` +
-                        "<br><br>Waiting for phone signature…"
-                );
-                const poll = setInterval(async () => {
-                    try {
-                        const r = await fetch(`/api/wallet/mobile/${code}/status/`, { headers: { Accept: "application/json" } })
-                            .then((res) => res.json());
-                        if (r.ok) {
-                            clearInterval(poll);
-                            status("Phone verified — reloading…");
-                            window.location.reload();
-                        } else if (r.status === "expired") {
-                            clearInterval(poll);
-                            status("Phone session expired — press Scan with phone again.");
-                        }
-                    } catch (e) { /* keep polling */ }
-                }, 2000);
-            } catch (err) {
-                status(`Phone session failed: ${err.message || err}`);
-            }
-        });
-
-        // Wire the QoreX row: connect when possible, otherwise re-check on click.
+        // Wire the QoreX row: click auto-prompts the QoreX connection.
         const qorexRow = document.getElementById("wallet-pick-qorex");
         qorexRow.addEventListener("click", () => {
             if (hasNative && nativeSigningOk) connectQorex();
             else {
                 status("Looking for QoreX again…");
-                evmProviders.length = 0;
                 renderOptions().catch(() => {});
             }
         });
-
-        // Wire the EVM row: connect when possible, otherwise re-check on click.
-        const evmRow = document.getElementById("wallet-pick-evm");
-        evmRow.addEventListener("click", () => {
-            if (evmEntry) {
-                connectEvm(evmEntry);
-            } else {
-                status("Looking for an EVM wallet again… check the extension is installed and enabled in this browser.");
-                evmProviders.length = 0;
-                renderOptions().catch(() => {});
-            }
-        });
-
-        for (const entry of signable) {
-            if (evmEntry && entry === evmEntry) continue;
-            const id = "wallet-pick-evm-" + entry.info.uuid.replace(/[^a-zA-Z0-9-]/g, "");
-            const button = document.getElementById(id);
-            if (button) button.addEventListener("click", () => connectEvm(entry));
-        }
     }
 
     let optionsOpen = false;
@@ -562,7 +472,7 @@
 
     async function copyAddress() {
         try {
-            await navigator.clipboard.writeText(window.SWEEFT_WALLET_EVM || "");
+            await navigator.clipboard.writeText(window.SWEEFT_WALLET_QOR || window.SWEEFT_WALLET_EVM || "");
         } catch (e) {
             /* clipboard unavailable */
         }

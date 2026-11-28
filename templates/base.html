@@ -9,7 +9,7 @@
     <meta name="description" content="Sweeft: a commerce and trust ecosystem on QoreChain. Marketplace, escrow, oracle, disputes, DAO and AI, all settling with post-quantum signatures.">
     <script src="{% static 'js/htmx.min.js' %}" defer></script>
     <script src="{% static 'js/sweeft-wallet.js' %}"></script>
-    <script nonce="{{ csp_nonce }}">window.SWEEFT_WALLET_EVM = "{{ wallet_account|escapejs }}";</script>
+    <script nonce="{{ csp_nonce }}">window.SWEEFT_WALLET_EVM = "{{ wallet_account|escapejs }}"; window.SWEEFT_WALLET_QOR = "{{ wallet_qor|escapejs }}";</script>
     <link rel="stylesheet" href="{% static 'css/sweeft.css' %}">
     <link rel="icon" type="image/png" href="{% static 'Logo/High-Contrast Aerodynamic S Logo.png' %}">
     {% block extra_head %}{% endblock %}
@@ -55,8 +55,8 @@
                                 Connected with {{ wallet_method|default:"wallet"|upper }}
                             </div>
                             <div class="rounded-xl bg-wash px-3 py-2 mb-2">
-                                <div class="hash text-[11px] text-ink break-all" id="wallet-evm">{{ wallet_account }}</div>
-                                <div class="hash text-[10px] text-muted break-all mt-1">{{ wallet_qor }}</div>
+                                <div class="hash text-[11px] text-ink break-all" id="wallet-evm">{{ wallet_qor }}</div>
+                                <div class="hash text-[10px] text-muted break-all mt-1">{{ wallet_account }}</div>
                             </div>
                             <div class="grid grid-cols-2 gap-2 text-[13px]">
                                 <a href="/dashboard/?address={{ wallet_account }}" class="rounded-xl border border-control px-3 py-2 text-center hover:bg-hover transition-colors">My activity</a>

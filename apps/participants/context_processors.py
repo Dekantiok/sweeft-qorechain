@@ -31,7 +31,7 @@ def wallet(request):
     return {
         "wallet_account": evm,
         "wallet_qor": qor,
-        "wallet_short": f"{evm[:6]}…{evm[-4:]}" if evm else "",
+        "wallet_short": f"{qor[:10]}…{qor[-6:]}" if qor else (f"{evm[:6]}…{evm[-4:]}" if evm else ""),
         "wallet_method": account.get("method", ""),
         "is_staked_resolver": False,
         "is_logistics_provider": False,
