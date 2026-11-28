@@ -225,12 +225,15 @@
         phoneRow.addEventListener("click", async () => {
             try {
                 status("Creating phone session…");
-                const { url, code } = await fetch("/api/wallet/mobile/start/", { headers: { Accept: "application/json" } })
+                const { url, code, qr_svg } = await fetch("/api/wallet/mobile/start/", { headers: { Accept: "application/json" } })
                     .then((r) => r.json());
+                const qrHtml = qr_svg
+                    ? `<div style="display:flex;justify-content:center;margin:8px 0">${qr_svg}</div>`
+                    : "";
                 status(
-                    "Open this link in your phone browser:<br>" +
-                        `<span class="hash" style="word-break:break-all;color:#e2e8f0">${url}</span><br>` +
+                    "Scan with your phone camera:<br>" + qrHtml +
                         `<span style="color:#e2e8f0">Code: ${code}</span>` +
+                        `<br><span class="hash" style="word-break:break-all;color:#64748b">${url}</span>` +
                         "<br><br>Waiting for phone signature…"
                 );
                 const poll = setInterval(async () => {

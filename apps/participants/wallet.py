@@ -297,7 +297,18 @@ def mobile_start(request):
     session = MobileLoginSession.objects.create(
         code=code, message=_mobile_message(code))
     url = request.build_absolute_uri(f"/wallet/mobile/{code}/")
-    return JsonResponse({"code": code, "url": url, "expires_in": CHALLENGE_TTL_SECONDS})
+    qr_svg = ""
+    try:
+        from qrcode import QRCode
+        from qrcode.image.svg import SvgImage
+
+        qr = QRCode(image_factory=SvgImage, box_size=6, border=2)
+        qr.add_data(url)
+        qr.make(fit=True)
+        qr_svg = qr.make_image().to_string().decode()
+    except Exception:
+        qr_svg = ""
+    return JsonResponse({"code": code, "url": url, "qr_svg": qr_svg, "expires_in": CHALLENGE_TTL_SECONDS})
 
 
 @require_GET
