@@ -11,7 +11,7 @@
     <script src="{% static 'js/sweeft-wallet.js' %}"></script>
     <script nonce="{{ csp_nonce }}">window.SWEEFT_WALLET_EVM = "{{ wallet_account|escapejs }}"; window.SWEEFT_WALLET_QOR = "{{ wallet_qor|escapejs }}";</script>
     <link rel="stylesheet" href="{% static 'css/sweeft.css' %}">
-    <link rel="icon" type="image/png" href="{% static 'Logo/High-Contrast Aerodynamic S Logo.png' %}">
+    <link rel="icon" type="image/png" href="{% static 'Logo/sweeft-logo.png' %}">
     {% block extra_head %}{% endblock %}
 </head>
 <body class="h-full bg-black text-ink antialiased font-sans">
@@ -19,7 +19,7 @@
         <div class="mx-auto max-w-[1120px] px-4 lg:px-6">
             <div class="flex h-16 items-center justify-between gap-4">
                 <a href="/" class="flex items-center gap-2.5 shrink-0">
-                    <img src="{% static 'Logo/High-Contrast Aerodynamic S Logo.png' %}" alt="Sweeft logo" class="h-9 w-9 object-contain">
+                    <img src="{% static 'Logo/sweeft-logo.png' %}" alt="Sweeft logo" width="36" height="36" class="h-9 w-9 object-contain">
                     <span class="font-sans text-[19px] font-bold uppercase tracking-[0.22em] leading-none">Sweeft</span>
                     <span class="hidden sm:inline text-[11px] text-muted leading-none self-center">POST-QUANTUM COMMERCE</span>
                 </a>
