@@ -220,14 +220,12 @@
     }
     @keyframes gridDrift { to { background-position: 44px 44px; } }
     @media (prefers-reduced-motion: reduce) { .grid-lines { animation: none; } }
-    /* Mobile view: centered content */
+    /* Mobile view: centered content (cards keep their grids) */
     @media (max-width: 767px) {
         main { max-width: 480px; }
         main h1, main h2, main p, main .text-muted { text-align: center; }
-        main .grid { grid-template-columns: 1fr !important; }
         main .flex-wrap { justify-content: center; }
         main .btn, main .btn-ghost { margin-left: auto; margin-right: auto; }
-        main .card, main .panel, main section { text-align: center; }
     }
     /* Mobile bottom tabs: pin regardless of utility ordering */
     #mobile-tabs {
