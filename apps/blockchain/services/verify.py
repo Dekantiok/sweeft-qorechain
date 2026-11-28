@@ -66,7 +66,7 @@ def _read_key(w3, address: str) -> tuple[bool, bool, int, bytes]:
         from qorsdk.address import bech32_to_hex
 
         target = "0x" + bech32_to_hex(address).lower().replace("0x", "")
-    selector = w3.keccak(text="pqcKeyStatus(address)").hex()[:8]
+    selector = w3.keccak(text="pqcKeyStatus(address)").hex().replace("0x", "")[:8]
     padded = target.lower().replace("0x", "").rjust(64, "0")
     data = w3.eth.call(
         {

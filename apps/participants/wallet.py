@@ -85,7 +85,7 @@ def _pqc_status_via_precompile(address: str) -> dict:
     except Exception:
         target = "0x" + bech32_to_hex(address).lower().replace("0x", "")
 
-    selector = w3.keccak(text="pqcKeyStatus(address)").hex()[:8]
+    selector = w3.keccak(text="pqcKeyStatus(address)").hex().replace("0x", "")[:8]
     padded = target.lower().replace("0x", "").rjust(64, "0")
 
     data = w3.eth.call(
