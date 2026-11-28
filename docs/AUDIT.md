@@ -422,3 +422,26 @@ Six findings, same template as Stage 7, same dispositions:
 seller-quote surface (`purchaseWithQuote`) introduced no new findings.
 The one HIGH is the documented Vault wiring constraint, unchanged from
 v9. No fund-loss path was found.
+
+## Stage 8 — QCAI on v10 (QCAI report, 78/100, MEDIUM, 2026-11-28)
+
+PDF: `docs/audit/stage-8/QoreChain_Audit_Contract_1795867840392.pdf`
+Generated 2026-11-28 13:10 UTC, Blockchain: ethereum, 6 vulnerabilities
+(1 High, 3 Medium, 1 Low, 1 Info). Risk improved **HIGH → MEDIUM** vs
+Stage 7 (v10 quote code introduced no new flag class; the seller-quote
+paths are not flagged beyond the previously-triaged Vault panels).
+
+| ID | Severity | Report location | Finding | Status | Evidence (current v10) |
+|---|---|---|---|---|---|
+| Q8-1 | HIGH | `SweeftVault.sol:194-200,203-209` | Missing access control on critical functions (`setDisputeBoard`/`setMarketplace`) | **False positive** — flagged lines are state declarations. Both setters are `onlyDeployer` one-shot wirings with zero-checks (`SweeftVault.sol:286-298`); every other state-changer is `onlyOwner`/`onlyDisputeBoard`/party/signature gated. | `test_Direct_TreasuryChangeByNonOwner_Reverts`, `SweeftGovernance.t.sol` |
+| Q8-2 | MEDIUM | `SweeftVault.sol:544-548` | Potential overflow in fee calculation | **Already fixed (Stage 5).** `_feeForAmount` (`SweeftVault.sol:691-696`) bounds `bps ≤ MAX_FEE_BPS` and overflow-checks `amount * bps`. Quote prices are bounded by `quotePrice ≤ listing.price` and `> 0` in `purchaseWithQuote`. | `_feeForAmount` overflow tests |
+| Q8-3 | MEDIUM | `SweeftVault.sol:330,342` | Unchecked return values from external calls | **Already fixed.** No unchecked external call remains in Vault: registry reads are typed `IExcaliburOracleRegistry` calls; the only Vault `call` is `withdrawCredits` (checked, CEI). Flagged lines are `createEscrow` internals. | typed-registry suites |
+| Q8-4 | MEDIUM | `SweeftVault.sol:330,342` | Potential reentrancy in credit system | **False positive.** Settlement is credits-only (no external calls in `release`/`refund`/`resolveDispute`); `withdrawCredits` zeroes before the single call + `nonReentrant`. | `SweeftVault.invariant.t.sol` |
+| Q8-5 | LOW | `SweeftDisputeBoard.sol:760-780` | Unbounded loop in panel drawing | **Already fixed.** `_drawPanel` hard-bounded at `MAX_DRAW_ATTEMPTS=128` (§ Stage 7 Q7-6). | `test_DrawPanel_Bounded` |
+| Q8-6 | INFO | All contracts | Missing ERC standards | **Not applicable by design** (escrow vault, not a token). | — |
+
+**v10 quote code:** `purchaseWithQuote`/`buildQuoteMessage`/`quoteNonce`
+(`SweeftMarketplace.sol`) add no QCAI flag; 9/9
+`SweeftMarketplaceQuotes` Foundry tests pass (valid, wrong-buyer,
+expired, replayed, above-asking, unregistered-key). Django: 94 tests.
+Live discounted quote settled on v10 (tx `0xb1ddf102…`).
