@@ -172,11 +172,17 @@
         const hasNative = !!native;
 
         const capabilities = (native && native.capabilities) || [];
-        const nativeSigningOk = hasNative && capabilities.includes("signArbitrary");
+        // Darwin's build announces signAndBroadcast; older builds announce
+        // signArbitrary. Accept either — the login attempt decides for real.
+        const nativeSigningOk = hasNative && (
+            capabilities.includes("signArbitrary") ||
+            capabilities.includes("signAndBroadcast") ||
+            capabilities.length === 0
+        );
         const nativeHint = !hasNative
             ? "not detected — install the QoreX extension, then press this row"
             : !nativeSigningOk
-              ? "detected — this build does not announce signArbitrary; update QoreX"
+              ? "detected — this build does not announce signing; update QoreX"
               : "ML-DSA-87 post-quantum login and signing";
 
         let html = optionButton("wallet-pick-qorex", "Q", "QoreX", nativeHint, hasNative && nativeSigningOk);
@@ -313,9 +319,22 @@
     // Connect flows
     // ------------------------------------------------------------------
 
+    async function waitForQorex(ms = 1500) {
+        const start = Date.now();
+        while (Date.now() - start < ms) {
+            const n = qorexNative();
+            if (n && n.isQoreX !== false) return n;
+            await new Promise((r) => setTimeout(r, 100));
+        }
+        return qorexNative();
+    }
+
     async function connectQorex() {
-        const native = qorexNative();
-        if (!native) return;
+        const native = await waitForQorex();
+        if (!native) {
+            status("QoreX not detected — install the QoreX extension, then press Connect again.");
+            return;
+        }
         let step = "enable";
         try {
             status("Waiting for QoreX…");
@@ -364,6 +383,19 @@
             window.location.reload();
         } catch (err) {
             const message = String((err && err.message) || err);
+            // Darwin's withUnlock: a locked wallet refuses signing but answers
+            // connect — call enable() to open the unlock screen, then retry.
+            if (/wallet is locked/i.test(message) && !connectQorex._retried) {
+                connectQorex._retried = true;
+                try {
+                    await native.enable("qorechain-diana");
+                    return connectQorex();
+                } catch (e) {
+                    connectQorex._retried = false;
+                    /* fall through to the error below */
+                }
+            }
+            connectQorex._retried = false;
             const hint = qorexNetworkHint(message);
             const checklist =
                 "<br><br><span style='color:#64748b'>Checklist: (1) QoreX extension installed and unlocked " +
