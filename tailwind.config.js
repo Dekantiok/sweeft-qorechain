@@ -28,8 +28,8 @@ module.exports = {
         "down-hover": "#a1a1aa",
       },
       fontFamily: {
-        serif: ["'Instrument Serif'", "Georgia", "'Times New Roman'", "serif"],
-        sans: ["'Instrument Sans'", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+        serif: ["'Geist'", "Georgia", "'Times New Roman'", "serif"],
+        sans: ["'Inter'", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
       },
       animation: {
         rise: "rise 900ms cubic-bezier(0.22,1,0.36,1) both",
