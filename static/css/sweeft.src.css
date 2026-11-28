@@ -130,18 +130,18 @@
 
     /* Liquid glass (nav + dropdowns) */
     .glass {
-        background: rgba(12, 12, 14, 0.55);
-        -webkit-backdrop-filter: blur(18px) saturate(1.4);
-        backdrop-filter: blur(18px) saturate(1.4);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        background: rgba(12, 12, 14, 0.35);
+        -webkit-backdrop-filter: blur(28px) saturate(1.6);
+        backdrop-filter: blur(28px) saturate(1.6);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
     }
     .glass-nav {
-        background: rgba(12, 12, 14, 0.45);
-        -webkit-backdrop-filter: blur(20px) saturate(1.5);
-        backdrop-filter: blur(20px) saturate(1.5);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+        background: rgba(12, 12, 14, 0.3);
+        -webkit-backdrop-filter: blur(28px) saturate(1.6);
+        backdrop-filter: blur(28px) saturate(1.6);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
     }
     @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
         .glass, .glass-nav { background: rgba(12, 12, 14, 0.92); }
