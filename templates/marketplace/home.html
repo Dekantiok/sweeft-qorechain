@@ -4,7 +4,7 @@
 
 {% block content %}
 {# ---- Hero: intro left, paths grid right (Meridian pattern, monochrome) ---- #}
-<section class="relative pt-10 sm:pt-16">
+<section class="spotlight relative pt-10 sm:pt-16">
     <div class="hero-lines" aria-hidden="true"></div>
     <div class="ambient-grid" aria-hidden="true"></div>
     <div class="ambient-blob ambient-a" aria-hidden="true"></div>
@@ -87,7 +87,7 @@
 
     <div id="story" class="mt-10">
         <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="story-step rounded-2xl border border-line bg-black/60 p-4" data-step="0">
+            <div class="story-step bento spotlight relative rounded-2xl border border-line bg-black/60 p-4" data-step="0">
                 <div class="text-[12px] uppercase tracking-wider text-muted">Marketplace</div>
                 <h3 class="mt-1 text-[15px] font-semibold">Found and funded</h3>
                 <p class="mt-1 text-[13px] leading-[19px] text-muted">A listed item is pinned at purchase price and hash. The buyer funds the vault, where terms freeze on-chain.</p>
@@ -96,21 +96,21 @@
                 </div>
                 <p class="mt-2 text-[13px] tabular-nums">0.1 QOR held safely</p>
             </div>
-            <div class="story-step rounded-2xl border border-line bg-black/60 p-4" data-step="1">
+            <div class="story-step bento spotlight relative rounded-2xl border border-line bg-black/60 p-4" data-step="1">
                 <div class="text-[12px] uppercase tracking-wider text-muted">Logistics and verifiers</div>
                 <h3 class="mt-1 text-[15px] font-semibold">Delivery proven, twice</h3>
                 <p class="mt-1 text-[13px] leading-[19px] text-muted">The carrier signs the tracking payload and the vault verifies it on-chain. DAO-approved verifiers then review the evidence. Only real proof counts.</p>
                 <div class="mt-3 flex gap-2 text-[12px]"><span class="tile tile-listed"></span><span class="tile tile-listed"></span><span class="tile tile-listed"></span><span class="tile tile-listed"></span><span class="tile tile-listed"></span><span class="text-muted">DELIVERED ✓</span></div>
                 <p class="mt-2 text-[13px] tabular-nums">Carrier signed. Verifiers review.</p>
             </div>
-            <div class="story-step rounded-2xl border border-line bg-black/60 p-4" data-step="2">
+            <div class="story-step bento spotlight relative rounded-2xl border border-line bg-black/60 p-4" data-step="2">
                 <div class="text-[12px] uppercase tracking-wider text-muted">Escrow release</div>
                 <h3 class="mt-1 text-[15px] font-semibold">Signed, then settled</h3>
                 <p class="mt-1 text-[13px] leading-[19px] text-muted">The buyer signs the release with ML-DSA-87 in QoreX. The contract checks recipient, amount, and nonce, then pays the seller, the carrier, and the fee.</p>
                 <div class="mt-3 flex gap-2 text-[12px]"><span class="tile tile-spare"></span><span class="tile tile-spare"></span><span class="tile tile-bought"></span><span class="tile tile-bought"></span><span class="text-muted">2 of 2 attest</span></div>
                 <p class="mt-2 text-[13px] tabular-nums">Seller gets 0.098 of 0.1 QOR</p>
             </div>
-            <div class="story-step rounded-2xl border border-line bg-black/60 p-4" data-step="3">
+            <div class="story-step bento spotlight relative rounded-2xl border border-line bg-black/60 p-4" data-step="3">
                 <div class="text-[12px] uppercase tracking-wider text-muted">Reputation and AI</div>
                 <h3 class="mt-1 text-[15px] font-semibold">Trust that compounds</h3>
                 <p class="mt-1 text-[13px] leading-[19px] text-muted">The completion feeds reputation that only counts verified outcomes, so no one can fake it. The AI can then find, negotiate, and buy the next item inside your mandate.</p>
@@ -146,7 +146,7 @@
     </div>
     <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {% for listing in recent_listings %}
-        <a href="{% url 'marketplace:detail' listing.on_chain_id %}" class="card group block">
+        <a href="{% url 'marketplace:detail' listing.on_chain_id %}" class="card group bento spotlight relative block">
             <div class="flex items-center justify-between">
                 <span class="text-[13px] text-muted">#{{ listing.on_chain_id }}</span>
                 <span class="badge badge-{{ listing.status }}">{{ listing.status }}</span>
@@ -162,6 +162,18 @@
 
 <script nonce="{{ csp_nonce }}">
 (function () {
+    // Cursor spotlight on dark surfaces (desktop only).
+    if (window.matchMedia("(pointer: fine)").matches) {
+        document.querySelectorAll(".spotlight").forEach(function (el) {
+            el.addEventListener("pointermove", function (e) {
+                const r = el.getBoundingClientRect();
+                el.style.setProperty("--sx", ((e.clientX - r.left) / r.width * 100) + "%");
+                el.style.setProperty("--sy", ((e.clientY - r.top) / r.height * 100) + "%");
+                el.style.setProperty("--so", "1");
+            });
+            el.addEventListener("pointerleave", function () { el.style.setProperty("--so", "0"); });
+        });
+    }
     var heroConnect = document.getElementById("hero-connect");
     if (heroConnect && window.SweeftWallet) {
         heroConnect.addEventListener("click", function () { SweeftWallet.openModal(); });
