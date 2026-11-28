@@ -316,7 +316,22 @@
         let step = "enable";
         try {
             status("Waiting for QoreX…");
-            await native.enable("qorechain-diana");
+            try {
+                await native.enable("qorechain-diana");
+            } catch (enableErr) {
+                // The extension often cannot switch networks programmatically.
+                // Surface exact manual steps instead of a dead end.
+                status(
+                    `<span style="color:#fda4af">QoreX cannot select Diana automatically: ${enableErr.message || enableErr}</span>` +
+                    "<br><br><span style='color:#e2e8f0'>Do this now:</span>" +
+                    "<br>1. Click the QoreX extension icon in Chrome" +
+                    "<br>2. Open the network selector and choose <b>Testnet (Diana)</b>" +
+                    "<br>3. If Diana is missing: QoreX → Settings → Networks → enable Testnet" +
+                    "<br>4. Unlock the wallet, then press Connect again." +
+                    "<br><br><span style='color:#64748b'>Phone? Use “Scan with phone” above instead — it runs in your phone browser.</span>"
+                );
+                return;
+            }
             step = "getKey";
             const { bech32Address } = await native.getKey("qorechain-diana");
 

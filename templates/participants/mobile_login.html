@@ -17,7 +17,9 @@ document.getElementById("mobile-connect").addEventListener("click", async () => 
     const statusEl = document.getElementById("mobile-status");
     statusEl.textContent = "Waiting for wallet…";
     try {
-        const { bech32Address } = await window.qorex.native.enable("qorechain-diana").then(() => window.qorex.native.getKey("qorechain-diana"));
+        try { await window.qorex.native.enable("qorechain-diana"); }
+        catch (e) { throw new Error(e.message + " — open QoreX on this phone, switch the network selector to Testnet (Diana), unlock, and retry."); }
+        const { bech32Address } = await window.qorex.native.getKey("qorechain-diana");
         const challenge = await fetch("/api/wallet/mobile/challenge/" + CODE + "/", { headers: { Accept: "application/json" } }).then((r) => r.json());
         const signature = await window.qorex.native.signArbitrary("qorechain-diana", bech32Address, challenge.message);
         const result = await fetch("/api/wallet/mobile/" + CODE + "/verify/", {
