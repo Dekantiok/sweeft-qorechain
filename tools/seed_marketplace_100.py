@@ -105,6 +105,7 @@ def main():
         fund_plan = {}
         for i in RESOLVERS: fund_plan[i] = 21_500_000  # 20 stake + float
         for i in [11, 12, 13]: fund_plan[i] = 5_000_000
+        for i in SELLERS: fund_plan[i] = 3_000_000
         for i in [7, 8]: fund_plan[i] = 2_000_000
         for idx, amt in fund_plan.items():
             bal = lib.balance_uqor(acct(idx).cosmos)
@@ -187,8 +188,8 @@ def main():
             lid = base + n
             det = market.functions.getListing(lid).call()
             if int(det[3]) != 1:  # 1=Active; skip already-purchased (resume)
-                # sequential seeding: escrow ids mirror listing ids here
-                listings_info.append((n, lid, lid, BUYERS[n % len(BUYERS)]))
+                # v10 mapping: there are 3 test escrows before seeded ones
+                listings_info.append((n, lid, lid - 3, BUYERS[n % len(BUYERS)]))
                 print(f"skip listing {lid} (status {det[3]}) recovered escrow {lid}", flush=True)
                 continue
             price = int(det[1]); mhash = "0x" + bytes(det[5]).hex()
@@ -212,9 +213,13 @@ def main():
                 print(f"skip settled escrow {eid}", flush=True)
                 continue
             buyer = acct(buyer_idx)
-            lib.send_evm_expect_success(w3, buyer, vault.functions.confirmReceipt(eid))
+            st = vault.functions.getEscrow(eid).call()
+            if not bool(st[7]):  # fulfilledConfirmed false => confirm
+                lib.send_evm_expect_success(w3, buyer, vault.functions.confirmReceipt(eid))
+            st = vault.functions.getEscrow(eid).call()
             ev = w3.keccak(text=f"evidence-{eid}")
-            lib.submit_pq_attestation(w3, vault, registry, verifier, eid, bytes(ev), submitter=buyer)
+            if not bool(st[8]):  # evidenceAttested false
+                lib.submit_pq_attestation(w3, vault, registry, verifier, eid, bytes(ev), submitter=buyer)
             nonce = int(vault.functions.escrowNonce(eid).call())
             st = vault.functions.getEscrow(eid).call()
             msgb = lib.release_message(vault.address, eid, buyer.evm, st[1], int(st[2]), nonce)
