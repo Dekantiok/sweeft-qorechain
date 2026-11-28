@@ -128,19 +128,25 @@ def _verify_qorex(address: str, message: str, signature_pq_b64: str, message_sig
         except Exception:
             return False, "invalid EVM address"
 
-    # Key lookup: the REST endpoint is the happy path, but the EVM precompile
-    # (pqcKeyStatus) reads the same registry through the EVM lane, which
-    # stays reachable even when the REST host is not.
+    # Key lookup: REST first, then the precompile fallback. Both are retried
+    # once — transient RPC hiccups on the demo egressOtherwise look like an
+    # unregistered key to the user.
     network = get_network()
-    try:
-        status = qorsdk.fetch_pqc_status(network.rest_url, address)
-    except Exception as exc:
-        logger.warning("REST pqc status read failed for %s (%s); trying precompile", address[:12], str(exc)[:80])
+    status = None
+    last_exc = None
+    for attempt in range(2):
+        try:
+            status = qorsdk.fetch_pqc_status(network.rest_url, address)
+            break
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("REST pqc status read failed (%s); retrying", str(exc)[:80])
+    if status is None:
         try:
             status = _pqc_status_via_precompile(address)
-        except Exception:
+        except Exception as exc:
             logger.exception("precompile pqc status read failed")
-            return False, "could not read the account's key from the chain — try again"
+            return False, "could not read the account's key from the chain — try again (transient RPC error; press Connect again)"
 
     if not status.get("registered"):
         return False, "this account has no ML-DSA-87 key registered — open QoreX and register one first"
