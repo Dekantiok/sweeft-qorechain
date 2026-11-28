@@ -185,6 +185,34 @@
         .hero-lines::before, .hero-lines::after { animation: none; }
     }
 
+    /* Pocket-Drop-inspired effects (dark theme adapted) */
+    .ambient-blob {
+        position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .45; will-change: transform; pointer-events: none;
+    }
+    .ambient-a { width: 520px; height: 520px; right: -160px; top: -200px; background: radial-gradient(circle, rgba(255,255,255,.10), transparent 65%); animation: driftA 26s ease-in-out infinite alternate; }
+    .ambient-b { width: 440px; height: 440px; left: 18%; bottom: -260px; background: radial-gradient(circle, rgba(163,163,163,.08), transparent 65%); animation: driftB 32s ease-in-out infinite alternate; }
+    .ambient-grid {
+        position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px); background-size: 22px 22px;
+        -webkit-mask-image: radial-gradient(ellipse at 70% 0%, black, transparent 70%); mask-image: radial-gradient(ellipse at 70% 0%, black, transparent 70%);
+    }
+    @keyframes driftA { to { transform: translate3d(-120px, 90px, 0) scale(1.08); } }
+    @keyframes driftB { to { transform: translate3d(140px, -70px, 0) scale(.94); } }
+
+    .bento {
+        transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s cubic-bezier(.22,1,.36,1), border-color .35s;
+    }
+    @media (hover: hover) and (pointer: fine) {
+        .bento:hover { transform: translateY(-3px); border-color: rgba(255,255,255,.25); box-shadow: 0 22px 40px -18px rgba(0,0,0,.6); }
+        .bento:hover::after { transform: translateX(120%); }
+    }
+    .bento::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+        background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.12) 48%, rgba(255,255,255,.04) 52%, transparent 65%);
+        transform: translateX(-120%); transition: transform .9s cubic-bezier(.22,1,.36,1); }
+    .press { transition: transform .15s ease-out; } .press:active { transform: scale(.97); }
+    .pulse-ring { position: relative; }
+    .pulse-ring::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid rgba(255,255,255,.35); animation: pulseRing 1.8s ease-out infinite; pointer-events: none; }
+    @keyframes pulseRing { 0% { transform: scale(.92); opacity: .9; } 100% { transform: scale(1.18); opacity: 0; } }
+
     /* Story section: tiles and connectors */
     .tile { @apply block h-3 w-3 shrink-0 rounded-[4px]; }
     .tile-used { background: #2a2a2e; }

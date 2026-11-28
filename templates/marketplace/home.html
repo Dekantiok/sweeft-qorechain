@@ -6,6 +6,9 @@
 {# ---- Hero: intro left, paths grid right (Meridian pattern, monochrome) ---- #}
 <section class="relative pt-10 sm:pt-16">
     <div class="hero-lines" aria-hidden="true"></div>
+    <div class="ambient-grid" aria-hidden="true"></div>
+    <div class="ambient-blob ambient-a" aria-hidden="true"></div>
+    <div class="ambient-blob ambient-b" aria-hidden="true"></div>
     <div class="grid gap-10 md:grid-cols-2 md:gap-12">
         <div class="flex flex-col">
             <h1 class="font-serif leading-[1.05] tracking-[-0.01em] motion-safe:animate-rise" style="font-size: clamp(32px, 3.2vw, 48px);">
@@ -15,8 +18,8 @@
                 A post-quantum marketplace on QoreChain. Buyers fund escrow, carriers and verifiers prove delivery, and every release needs the buyer's ML-DSA-87 signature. A stolen classical key moves nothing.
             </p>
             <div class="mt-8 flex flex-col sm:flex-row items-start gap-5 motion-safe:animate-rise motion-safe:[animation-delay:220ms]">
-                <a id="hero-escrow-link" href="/escrow/new/" class="btn btn-accent {% if not wallet_attached %}hidden{% endif %}">New escrow</a>
-                <button id="hero-connect" class="btn {% if wallet_attached %}hidden{% endif %}">Connect wallet</button>
+                <a id="hero-escrow-link" href="/escrow/new/" class="btn btn-accent press {% if not wallet_attached %}hidden{% endif %}">New escrow</a>
+                <button id="hero-connect" class="btn press {% if wallet_attached %}hidden{% endif %}">Connect wallet</button>
                 <a href="/marketplace/" class="btn-ghost">Browse the marketplace</a>
             </div>
             <div class="mt-8 flex flex-wrap gap-x-8 gap-y-2 text-[13px] text-muted motion-safe:animate-rise motion-safe:[animation-delay:320ms]">
@@ -31,32 +34,32 @@
                 <p class="mt-2 text-[14px] leading-[21px] text-muted">Every path enforces its rules on-chain. Pick one.</p>
             </div>
             <nav aria-label="Sweeft paths" class="grid grid-cols-2 gap-3 p-4">
-                <a href="/marketplace/" class="group rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
+                <a href="/marketplace/" class="group bento relative rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
                     <div class="text-[11px] uppercase tracking-wider text-muted">01</div>
                     <div class="mt-1 font-semibold group-hover:underline underline-offset-4">Marketplace</div>
                     <div class="mt-1 text-[12px] leading-[17px] text-muted">On-chain listings</div>
                 </a>
-                <a href="/escrow/new/" class="group rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
+                <a href="/escrow/new/" class="group bento relative rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
                     <div class="text-[11px] uppercase tracking-wider text-muted">02</div>
                     <div class="mt-1 font-semibold group-hover:underline underline-offset-4">Escrow</div>
                     <div class="mt-1 text-[12px] leading-[17px] text-muted">PQ-gated settlement</div>
                 </a>
-                <a href="/oracle/" class="group rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
+                <a href="/oracle/" class="group bento relative rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
                     <div class="text-[11px] uppercase tracking-wider text-muted">03</div>
                     <div class="mt-1 font-semibold group-hover:underline underline-offset-4">Verifiers</div>
                     <div class="mt-1 text-[12px] leading-[17px] text-muted">Fulfilment attestation</div>
                 </a>
-                <a href="/disputes/" class="group rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
+                <a href="/disputes/" class="group bento relative rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
                     <div class="text-[11px] uppercase tracking-wider text-muted">04</div>
                     <div class="mt-1 font-semibold group-hover:underline underline-offset-4">Dispute board</div>
                     <div class="mt-1 text-[12px] leading-[17px] text-muted">Staked resolver panels</div>
                 </a>
-                <a href="/governance/" class="group rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
+                <a href="/governance/" class="group bento relative rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
                     <div class="text-[11px] uppercase tracking-wider text-muted">05</div>
                     <div class="mt-1 font-semibold group-hover:underline underline-offset-4">DAO</div>
                     <div class="mt-1 text-[12px] leading-[17px] text-muted">Stake-weighted governance</div>
                 </a>
-                <a href="#ai-assistant" class="group rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
+                <a href="#ai-assistant" class="group bento relative rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
                     <div class="text-[11px] uppercase tracking-wider text-muted">06</div>
                     <div class="mt-1 font-semibold group-hover:underline underline-offset-4">AI assistant</div>
                     <div class="mt-1 text-[12px] leading-[17px] text-muted">Mandate-capped agent</div>
