@@ -130,11 +130,11 @@
 
     /* Liquid glass (nav + dropdowns) */
     .glass {
-        background: rgba(12, 12, 14, 0.35);
-        -webkit-backdrop-filter: blur(28px) saturate(1.6);
-        backdrop-filter: blur(28px) saturate(1.6);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+        background: rgba(14, 14, 17, 0.72);
+        -webkit-backdrop-filter: blur(24px) saturate(1.5);
+        backdrop-filter: blur(24px) saturate(1.5);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
     }
     .glass-nav {
         background: rgba(12, 12, 14, 0.3);
