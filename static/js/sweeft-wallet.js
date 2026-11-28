@@ -210,23 +210,6 @@
                 "use MetaMask-style wallets for EVM actions, and QoreX for post-quantum signing.</p>";
         }
 
-        html += optionButton("wallet-pick-evm", "E", "MetaMask / EVM wallet", evmHint, !!evmEntry);
-
-        // Any additional announced EVM wallet (beyond the one shown above).
-        for (const entry of signable) {
-            if (evmEntry && entry === evmEntry) continue;
-            const id = "wallet-pick-evm-" + entry.info.uuid.replace(/[^a-zA-Z0-9-]/g, "");
-            html += optionButton(id, "E", entry.info.name, "classical signing — buy, disputes, voting", true);
-        }
-
-        const qorexEvmSeen = evmProviders.some((entry) => entry.info.rdns === QOREX_RDNS);
-        if (qorexEvmSeen) {
-            html +=
-                '<p style="color:#64748b;font-size:11px;line-height:1.6;margin-top:2px">' +
-                "QoreX's EVM lane is detected but cannot sign transactions yet in this build — " +
-                "use MetaMask-style wallets for EVM actions, and QoreX for post-quantum signing.</p>";
-        }
-
         html +=
             '<button id="wallet-pick-phone" style="width:100%;text-align:left;display:flex;' +
             'gap:12px;align-items:center;border:1px solid #1e293b;border-radius:12px;padding:12px;margin-bottom:10px;' +
@@ -268,9 +251,6 @@
                 status(`Phone session failed: ${err.message || err}`);
             }
         });
-
-
-        body.innerHTML = html;
 
         // Wire the QoreX row: connect when possible, otherwise re-check on click.
         const qorexRow = document.getElementById("wallet-pick-qorex");
