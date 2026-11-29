@@ -188,10 +188,11 @@ def is_verifier(address: str) -> bool:
 def relayer_health() -> dict:
     """Read-only health of the project relayer (gas payer for signed calls).
 
-    Shows the relayer's EVM balance and scoped-window headroom so a dying
+    Shows the relayer's balance and authorization-window headroom so a dying
     window (which would silently queue releases/refunds) is visible on the
-    status page instead of discovered by users. Never signs anything; when
-    the relayer is not configured it reports that plainly.
+    status page. Browser users never use windows: the Cosmos lane invokes the
+    same contracts via QoreX. Never signs anything; when the relayer is not
+    configured it reports that plainly.
     """
     from django.core.cache import cache
 
@@ -235,9 +236,9 @@ def relayer_health() -> dict:
         health["warnings"].append(f"window check failed: {exc}")
     health["window"] = window
     if not window or not window.get("live"):
-        health["warnings"].append("no live EVM window — the next relay will open one (slow first submission)")
+        health["warnings"].append("no live relayer authorization window — the next relay will open one (slow first submission)")
     elif int(window.get("remaining_txs", 0)) < 10:
-        health["warnings"].append("EVM window nearly exhausted — it will be reopened on the next relay")
+        health["warnings"].append("relayer authorization window nearly exhausted — it will be reopened on the next relay")
 
     from django.utils import timezone
 

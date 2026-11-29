@@ -1,9 +1,7 @@
 """Management command: native-lane-only sync (no eth_getLogs).
 
-Runs the Cosmos-lane (MsgCrossVMCall) ingestion for SweeftMarketplace +
-SweeftVault and nothing else. Use this for steady-state indexing; the EVM
-eth_getLogs path (``index_events``) remains for historical backfill and for
-contracts the native scan does not cover yet.
+Runs the Cosmos-lane (MsgCrossVMCall) ingestion for every indexed Sweeft
+contract. This is the only ingestion path.
 """
 
 from django.core.management.base import BaseCommand

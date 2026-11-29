@@ -1,11 +1,10 @@
 /**
- * Sweeft wallet — session login, QoreX (native + EVM), and transaction helpers.
+ * Sweeft wallet — session login, QoreX (native only), and transaction helpers.
  *
- * Wallets are discovered properly:
- *  - QoreX native lane:  window.qorex.native  (ML-DSA-87 posting-quantum signing)
- *  - EVM wallets:        EIP-6963 announcements — QoreX's own EVM provider is
- *                        announced this way and never writes window.ethereum
- *  - window.ethereum     kept as a legacy fallback for MetaMask-style wallets
+ * The only wallet path in the browser is QoreX native:
+ *  - QoreX native lane:  window.qorex.native  (ML-DSA-87 post-quantum signing)
+ * The Cosmos lane invokes the same contracts; no EVM windows required.
+ * There is no EVM-provider discovery (no EIP-6963 / window.ethereum) here.
  *
  * Login is a server session: the wallet signs a one-time challenge, the server
  * verifies (QoreX PQ signatures against the key registered on chain) and the
@@ -15,17 +14,12 @@
     "use strict";
 
     const DIANA = {
-        chainId: "0x2648", // 9800
+        chainId: "qorechain-diana",
         chainName: "QoreChain Diana Testnet",
-        nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 },
-        rpcUrls: ["https://evm-testnet.qore.host"],
+        nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 6 },
         blockExplorerUrls: ["https://explore.qore.network"],
     };
 
-    const QOREX_RDNS = "network.qore.qorex";
-    const STORAGE_KEY = "sweeft.evmProvider";
-
-    const evmProviders = []; // EIP-6963 announcements + legacy fallback
     const state = { address: null, chainId: null };
 
     // ------------------------------------------------------------------
@@ -73,52 +67,6 @@
     }
 
     // ------------------------------------------------------------------
-    // EIP-6963 discovery
-    // ------------------------------------------------------------------
-
-    function registerProvider(detail) {
-        if (!detail || !detail.info || !detail.provider) return;
-        const { uuid } = detail.info;
-        if (evmProviders.some((entry) => entry.info.uuid === uuid)) return;
-        evmProviders.push(detail);
-        renderOptionsIfOpen();
-    }
-
-    window.addEventListener("eip6963:announceProvider", (event) => registerProvider(event.detail));
-
-    function discoverEvmProviders(timeoutMs = 350) {
-        return new Promise((resolve) => {
-            try {
-                window.dispatchEvent(new Event("eip6963:requestProvider"));
-            } catch (e) {
-                /* older browsers */
-            }
-            setTimeout(() => {
-                // Legacy fallback: a plain window.ethereum that did not announce.
-                if (window.ethereum && !evmProviders.some((entry) => entry.provider === window.ethereum)) {
-                    evmProviders.push({
-                        info: { uuid: "legacy-window-ethereum", name: "Browser wallet (window.ethereum)", rdns: "legacy.ethereum" },
-                        provider: window.ethereum,
-                    });
-                }
-                resolve(evmProviders);
-            }, timeoutMs);
-        });
-    }
-
-    function selectedEvmProvider() {
-        const wanted = localStorage.getItem(STORAGE_KEY);
-        const signable = evmProviders.filter((entry) => entry.info.rdns !== QOREX_RDNS);
-        if (wanted) {
-            const match = signable.find(
-                (entry) => entry.info.rdns === wanted || entry.info.uuid === wanted
-            );
-            if (match) return match.provider;
-        }
-        return signable.length ? signable[0].provider : null;
-    }
-
-    // ------------------------------------------------------------------
     // Modal
     // ------------------------------------------------------------------
 
@@ -163,10 +111,7 @@
         );
     }
 
-    const METAMASK_RDNS = "io.metamask";
-
     async function renderOptions() {
-        await discoverEvmProviders(600);
         const body = modal().querySelector("#wallet-modal-body");
         const native = qorexNative();
         const hasNative = !!native;
@@ -185,8 +130,8 @@
               ? "detected — this build does not announce signing; update QoreX"
               : "ML-DSA-87 post-quantum login and signing";
 
-        // QoreX-only (main path). EVM/phone rows removed: the only supported
-        // connect is the QoreX native ML-DSA-87 login.
+        // QoreX-only (main path). The only supported connect is the
+        // QoreX native ML-DSA-87 login.
         let html = optionButton("wallet-pick-qorex", "Q", "QoreX", nativeHint, hasNative && nativeSigningOk);
 
         body.innerHTML = html;
@@ -203,9 +148,6 @@
     }
 
     let optionsOpen = false;
-    function renderOptionsIfOpen() {
-        if (optionsOpen) renderOptions().catch(() => {});
-    }
 
     function status(html) {
         const el = modal().querySelector("#wallet-modal-status");
@@ -318,35 +260,6 @@
         }
     }
 
-    function isUnauthorizedError(err) {
-        const code = err && (err.code || (err.data && err.data.originalError && err.data.originalError.code));
-        return code === 4100 || /not been authorized/i.test(String((err && err.message) || ""));
-    }
-
-    /** personal_sign with a 4100 recovery path: re-request account permission
-     *  explicitly (MetaMask shows the Connect prompt) and retry once. */
-    async function requestEvmSignature(provider, address, message) {
-        try {
-            return await provider.request({ method: "personal_sign", params: [message, address] });
-        } catch (err) {
-            if (!isUnauthorizedError(err)) throw err;
-            status("MetaMask says this site is not authorized — approve the connection prompt, then sign…");
-            await provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
-            const accounts = await provider.request({ method: "eth_accounts" });
-            const authorized = accounts[0];
-            if (!authorized) {
-                throw new Error("MetaMask returned no authorized account — open MetaMask, unlock it, and press Connect again.");
-            }
-            if (authorized.toLowerCase() !== address.toLowerCase()) {
-                throw new Error(
-                    `MetaMask authorized ${authorized}, but the challenge was for ${address}. ` +
-                        "Press Connect again to retry with the authorized account."
-                );
-            }
-            return await provider.request({ method: "personal_sign", params: [message, authorized] });
-        }
-    }
-
     async function disconnect() {
         try {
             await jsonPost("/api/wallet/logout/", {});
@@ -357,7 +270,7 @@
     }
 
     // ------------------------------------------------------------------
-    // Transactions (EVM actions) — uses the selected EIP-6963 provider
+    // Transactions (native lane) — QoreX signAndBroadcast only
     // ------------------------------------------------------------------
 
 function requireNativeSigner() {
@@ -405,7 +318,7 @@ async function sendNativeBySpec(to, fn, args, opts = {}) {
 
     async function copyAddress() {
         try {
-            await navigator.clipboard.writeText(window.SWEEFT_WALLET_QOR || window.SWEEFT_WALLET_EVM || "");
+            await navigator.clipboard.writeText(window.SWEEFT_WALLET_QOR || window.SWEEFT_WALLET_ADDRESS || "");
         } catch (e) {
             /* clipboard unavailable */
         }
@@ -420,7 +333,6 @@ async function sendNativeBySpec(to, fn, args, opts = {}) {
         requireNativeSigner,
         copyAddress,
         shortAddress,
-        evmProviders,
         state,
         config: DIANA,
     };

@@ -20,7 +20,7 @@ Open these on any running instance (localhost `:8001`, or the Render demo from [
 
 | # | Open | What you should see |
 |---|---|---|
-| 1 | `/proof/tx/0x84faffae2324ba1ec62718a5ea5a35d1010398f039dfbf4266ac49bd06e45139/` | **SEEDED release** (escrow #1, block 10916420): the bare EVM transaction plus the replay warning — EVM transactions carry no ML-DSA-87 layer; safety comes from the in-contract `pqcVerify` check. |
+| 1 | `/proof/tx/0x84faffae2324ba1ec62718a5ea5a35d1010398f039dfbf4266ac49bd06e45139/` | **SEEDED release** (escrow #1, block 10916420): the bare contract-lane transaction plus the replay warning — direct-lane transactions carry no ML-DSA-87 layer; safety comes from the in-contract `pqcVerify` check. The Cosmos lane invokes the same contracts. |
 | 2 | `/proof/escrow/1/` | Live contract state for escrow #1 (**Completed**): buyer/seller, amount, delivered/receipt/attested flags, PQ nonce, and the created/released transaction links. Everything on the page is read live from chain. |
 | 3 | `/verify/` — paste the same hash | Public PQ verification form. **Known issue:** for some seeded release hashes this page currently 500s on a template bug (`templates/blockchain/verify.html:54`, `IndexError`) — the same hash decodes fine at `/proof/tx/…/`. Do not read the error as "invalid transaction". Details under [Known issues](#known-issues). |
 | 4 | `/drill/` | Independent attack drill: 3 attack classes (wrong ML-DSA-87 key, tampered amount, non-carrier attestation) and their on-chain refusals (status 0), keeper log 2026-11-23. Try to replay the released signature yourself — the page explains why it fails. |
@@ -59,7 +59,7 @@ All screenshots are of the local app (Django dev server on `127.0.0.1:8001`), ta
 | ![Marketplace, desktop](docs/readme/screens/marketplace-desktop.png) | ![Marketplace, phone](docs/readme/screens/marketplace-phone.png) |
 | **Marketplace.** Seeded catalog (Desk Organiser Oak #103, Smart Plug #100, …) with the on-page "Seeded demo" banner. | **Marketplace on a phone.** |
 | ![Verify page](docs/readme/screens/verify-page.png) | ![Proof page for a seeded release hash](docs/readme/screens/proof-tx.png) |
-| **Verify.** The public PQ-verification form (no hash pasted). It re-verifies PQ gates against live chain state — buyer ML-DSA-87, carrier and verifier signatures, registration, settlement. | **Proof of a seeded release** (escrow #1 release `0x84fa…`): EVM-level facts, the honest "no ML-DSA-87 layer on EVM txs" label, and the replay warning. The seeded hashes that 500 on `/verify/` decode here. |
+| **Verify.** The public PQ-verification form (no hash pasted). It re-verifies PQ gates against live chain state — buyer ML-DSA-87, carrier and verifier signatures, registration, settlement. | **Proof of a seeded release** (escrow #1 release `0x84fa…`): contract-level facts, the honest "no ML-DSA-87 layer on direct-lane txs" label, and the replay warning. The seeded hashes that 500 on `/verify/` decode here. |
 | ![Escrow proof](docs/readme/screens/proof-escrow.png) | ![Attack drill](docs/readme/screens/drill.png) |
 | **Escrow proof #1.** Completed escrow: live contract state, attested flags, PQ nonce 1, created/released tx links. | **Attack drill.** Three own-force attack classes, all refused (status 0); keeper log 2026-11-23. |
 
@@ -105,7 +105,7 @@ AI assistant      ────────▶  apps/ai       (draft/execute w/ m
 | **Sweeft DAO** | Proposal registry; governs verifiers, fees and dispute parameters | v6 live: stake-weighted votes (QOR escrowed per vote, locked until final), bounded voting periods, (target,selector) allowlist, stake quorum (0.03 QOR, 0.05 critical for self-governance), 2-day timelock, proposer bond, guardian veto during the timelock, cancel/expire; owns registry/vault/board |
 | **Dispute Board** | Staked resolver panels | v6 live: random panel drawn from the staked pool (20 QOR + 100% of escrow), non-voter slashing, raiser bond, fixed resolver fee from the bond for either outcome, real appeal to a 5-resolver panel (3-of-5) that can overturn and slash the first panel, proof-based permissionless expiry |
 | **Logistics** | Verified physical delivery (carrier ML-DSA signatures on-chain) + digital goods | carrier attestation bound to (escrow, carrier, status, nonce); DELIVERED-only fulfilment; Demo Carrier is simulated |
-| **Native lane (v10.1, now the browser default)** | Hybrid-signed `MsgCrossVMCall` execution (Cosmos lane, no EVM window) | `integrations/qorechain/native_relayer.py` — proven live by native listing #104 (`57AC94DB…`); every browser action now runs natively via `SweeftWallet.sendNativeBySpec` (`signAndBroadcast`), indexer decodes both lanes (`sync_all` boot + `sync_native` command) |
+| **Native lane (v10.1, the only browser path)** | Hybrid-signed `MsgCrossVMCall` execution (Cosmos lane invokes the same contracts; no EVM windows required) | `integrations/qorechain/native_relayer.py` — proven live by native listing #104 (`57AC94DB…`); every browser action runs natively via `SweeftWallet.sendNativeBySpec` (`signAndBroadcast`), the indexer synthesizes projections from native calls (`sync_native` command) |
 
 ## Deployment: v10 (live) — contracts and role addresses
 
@@ -141,7 +141,7 @@ History (v9 → v5) with full per-version addresses, wiring checks and E2E table
 
 - Only the buyer can fund their escrow; only stored roles may act.
 - Release requires the buyer's ML-DSA-87 signature over a message binding chain ID, contract, recipient, amount and a per-escrow nonce — verified on-chain by `pqcVerify`.
-- A leaked classical (secp256k1) key alone cannot move escrowed funds: EVM transactions are labeled `classical`, and authorization lives in the contract's PQ check.
+- A leaked classical (secp256k1) key alone cannot move escrowed funds: contract-lane transactions are labeled `classical`, and authorization lives in the contract's PQ check.
 - **Escrow terms are frozen at funding**: the platform fee and treasury are snapshotted into the escrow at creation, so a later DAO change cannot alter an in-flight deal. Duplicate deposits and releases are rejected.
 - **Bounded delivery windows**: creation rejects deadlines outside `[1 day, 90 days]`, so a buyer cannot set a past deadline to refund instantly.
 - **Carrier attestation is bound** to `(carrier, escrow, tracking, status, nonce, freshness)` and only `DELIVERED` counts as fulfilment; any other status leaves the buyer's refund path open.
@@ -157,7 +157,7 @@ See `docs/AUDIT.md` for the finding-by-finding mapping (including the external r
 ## Known issues
 
 - **`/verify/?tx=<hash>` 500s for some seeded release hashes** (`IndexError`, `templates/blockchain/verify.html:54`, `dictsort` on a decoded event). `/proof/tx/<same hash>/` decodes correctly, and `verify_transaction()` itself returns the right verdict (it is what `tools/reverify.py` uses — 221/0). Observed 29 Nov 2026 for seeded escrow releases (`0x84fa…`, `0x30ca…`, `0x9c7b…`, `0x926a…`); v9 releases and the v10 quote hash return 200. Fix: template/event-shape mismatch, not a chain problem.
-- **Native lane (new in v10.1): now the browser default.** `integrations/qorechain/native_relayer.py` sends contract calls as hybrid-signed `MsgCrossVMCall` (Cosmos lane, no EVM window, no MetaMask) — proven live by listing **#104** created natively on v10 (`57AC94DB…`, code 0, visible via EVM `getListing`). Every browser on-chain action (create listing, purchase, create escrow, deliver/confirm/withdraw, open dispute, stake/unstake/withdraw, vote, claim, DAO withdraw-vote-stake) has been migrated to the native signer, `SweeftWallet.sendNativeBySpec` (`window.qorex.native.signAndBroadcast`); the EVM `sendTx` helper has been removed entirely. The indexer decodes both lanes — EVM events via `sync_all` (boot / `index_events`) and cross-VM calls via the `sync_native` command (`apps/blockchain/services/native_sync.py`) — so natively-created listings appear in the marketplace projection alongside EVM-lane ones.
+- **Native lane (v10.1): the only browser path.** `integrations/qorechain/native_relayer.py` sends contract calls as hybrid-signed `MsgCrossVMCall` (the Cosmos lane invokes the same contracts; no EVM windows required) — proven live by listing **#104** created natively on v10 (`57AC94DB…`, code 0). Every browser on-chain action (create listing, purchase, create escrow, deliver/confirm/withdraw, open dispute, stake/unstake/withdraw, vote, claim, DAO withdraw-vote-stake) runs through the native signer, `SweeftWallet.sendNativeBySpec` (`window.qorex.native.signAndBroadcast`). The indexer synthesizes projections from native calls via the `sync_native` command (`apps/blockchain/services/native_sync.py`).
 - **Seller quote sign-off needs the seller's wallet.** `purchaseWithQuote` requires a seller ML-DSA-87 quote over `sweeft-quote-v1|…|price=…|nonce=…|expiry=…`, which the seller must produce with their QoreX key (Django `/api/ai/seller-mandate/{set,status,quote/,quote/sign/}` prepares it; the agent proposes, the wallet signs). No wallet, no discounted settlement.
 - **Contracts are immutable.** `SweeftVault.setDisputeBoard` / `setMarketplace` are one-shot and callable only by the deployer — after deployment the DAO cannot rewire those two addresses. They are wired once at deploy time in `DeployV6.s.sol` / `DeployStack.s.sol`. Any fix ships as a new version (v5→v10 history is the pattern).
 - **Seeded demo, not organic.** All 104 listings, 21 escrows, 2 disputes and reputation are team-wallet activity from `tools/seed_marketplace_100.py`. There are no external users to report, and seeded duplicates exist (e.g. listings #102/#103 "Desk Organiser Oak"). The landing-page totals come from this projection.
@@ -221,20 +221,22 @@ curl /api/v1/board/                  # live pool, windows, stake minimums
 curl /api/v1/verifiers/              # verifiers with attested evidence
 ```
 
-Units are explicit per field (`uqor` native, `wei` EVM lane). Writes stay in the wallet UI. Full contract addresses are in the index response.
+Units are explicit per field (`uqor` native, `wei` contract execution). Writes stay in the wallet UI via QoreX native. Full contract addresses are in the index response.
 
-## Wallets — QoreX and EVM wallets, and why both
+## Wallets — QoreX native only
 
-Sweeft uses each wallet for what it can actually do (matching QoreX's own documentation):
+Sweeft has one wallet path: **QoreX native**. The Cosmos lane invokes the
+same contracts (`MsgCrossVMCall` + `signAndBroadcast`); no EVM windows
+required.
 
-| Capability | QoreX (native lane) | MetaMask-style EVM wallets |
-|---|---|---|
-| Post-quantum login (ML-DSA-87 challenge, verified against the key registered on chain) | ✅ | — |
-| **Escrow release signature** (`signArbitrary` → `pqcVerify` on-chain) | ✅ | — |
-| Buy / list / create escrow / raise disputes / vote / claim / stake / DAO (native `signAndBroadcast`) | ✅ (now the only browser submission path) | — removed |
-| Open scoped EVM windows, register PQ keys | ✅ (also via the QoreChain Dashboard) | — |
+| Capability | QoreX (native lane) |
+|---|---|
+| Post-quantum login (ML-DSA-87 challenge, verified against the key registered on chain) | ✅ |
+| **Escrow release signature** (`signArbitrary` → `pqcVerify` on-chain) | ✅ |
+| Buy / list / create escrow / raise disputes / vote / claim / stake / DAO (native `signAndBroadcast`) | ✅ (the only browser submission path) |
+| Register PQ keys | ✅ (also via the QoreChain Dashboard) |
 
-The post-quantum-critical steps are deliberately QoreX-only: only the wallet holds the ML-DSA-87 key, so the release authorization cannot be produced anywhere else. All other browser actions have also moved to QoreX native signing, so MetaMask is no longer needed in the UI; `sendTx` has been removed.
+The post-quantum-critical steps are deliberately QoreX-only: only the wallet holds the ML-DSA-87 key, so the release authorization cannot be produced anywhere else. All browser actions use QoreX native signing; no other wallet is offered in the UI.
 
 QoreX must be set to **Testnet (Diana)** for signing: mobile app → Settings → "Use testnet (developers)". QoreX never switches networks on a request's behalf.
 
@@ -245,7 +247,7 @@ QoreX must be set to **Testnet (Diana)** for signing: mobile app → Settings �
 | QoreChain SDK + PQC kits | `requirements.txt` (`qorechain-sdk`, `qorechain-pqc`, `qorechain-qoresign`), used in `integrations/qorechain/` |
 | Solidity PQC key status | `SweeftVault.sol:686,759`, `SweeftOracleRegistry.sol:114,133` call `pqcKeyStatus` (0x…0a02) |
 | Solidity PQC signature check | `SweeftVault.sol` `_requirePqcSignature` calls `pqcVerify` (0x…0a01) on every release/refund |
-| Smart accounts + spending rules | Scoped EVM windows (`integrations/qorechain/window.py`, 4000 blocks / 160 txs / 20 QOR cap) plus AI mandate caps (`apps/ai/`, per-tx + rolling daily, enforced in code) |
+| Smart accounts + spending rules | Relayer authorization windows, testnet-only (`integrations/qorechain/window.py`, 4000 blocks / 160 txs / 20 QOR cap) plus AI mandate caps (`apps/ai/`, per-tx + rolling daily, enforced in code). Browser users never use windows — the Cosmos lane invokes the same contracts |
 | Hybrid ML-DSA-87 transactions | Relayer submits hybrid-signed `MsgCrossVMCall` (`apps/blockchain/services/relayer.py`) |
 | MCP server | `packages/mcp/` (read-only Sweeft tools for agents) |
 | QoreSign | `qorechain-qoresign`, `verify_message` in `apps/participants/wallet.py:106` |
@@ -256,7 +258,7 @@ Beyond the REST API, Sweeft's components ship as reusable packages (see `package
 
 ## Hosted demo (Render)
 
-The repo ships a `render.yaml` (native Python env, WhiteNoise static, v10 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral by default) and self-seeds from chain on every boot, so the marketplace is never empty: `seed_from_chain --from-block 10907600` (the v10 deployment block) rebuilds the projection from chain in seconds, and `manage.py sync_native` picks up native-lane calls it cannot see in EVM logs.
+The repo ships a `render.yaml` (native Python env, WhiteNoise static, v10 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral by default) and self-seeds from chain on every boot, so the marketplace is never empty: `seed_from_chain --from-block 10907600` (the v10 deployment block) rebuilds the projection from chain in seconds, and `manage.py sync_native` picks up native-lane calls the read-only seeding cannot see.
 
 1. On Render: **New → Blueprint** (or Web Service) from this repo — it reads `render.yaml`.
 2. Set the three `sync: false` vars: `DJANGO_ALLOWED_HOSTS` (your `*.onrender.com` host), `DJANGO_CSRF_TRUSTED_ORIGINS` (`https://…`) and `MODEL_API_KEY` (Meta Model API key for the AI assistant).
@@ -273,7 +275,7 @@ Verified locally: production settings (sqlite + gunicorn) serve pages, `/static/
 | `apps/api/` | Read-only public API (`/api/v1/…`) |
 | `apps/blockchain/` | Chain reads, `verify_transaction()`, proof/verify pages, relayer |
 | `apps/commerce/`, `apps/participants/`, `apps/reputation/`, `apps/logistics/`, `apps/notifications/` | Order model, wallets (QoreX + mobile), Cred scoring, carrier portal, alerts |
-| `integrations/qorechain/` | SDK/PQC client, scoped EVM windows, key helpers |
+| `integrations/qorechain/` | SDK/PQC client, native relayer, key helpers |
 | `contracts/src/` | `SweeftVault`, `SweeftMarketplace`, `SweeftOracleRegistry`, `SweeftDisputeBoard`, `SweeftDAO2` (+ legacy `SweeftDAO`) |
 | `contracts/test/` | 198 Foundry tests incl. `SweeftQDayAttacks.t.sol`, invariant suite |
 | `contracts/script/` | `DeployStack.s.sol`, `Handover.s.sol`, `DeployV6.s.sol` (v5–v8) |

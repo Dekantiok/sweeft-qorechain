@@ -8,7 +8,7 @@ bare-revert-only).
 
 | Scenario | Expected rejection | Observed post-state | Test |
 |---|---|---|---|
-| Stolen verifier EVM key only | `BadVerifierSignature` | No attestation, nonce unconsumed | `SweeftVerifierPQ.t.sol#test_StolenEvmKeyAloneCannotAttest` |
+| Stolen verifier classical (secp256k1) key only | `BadVerifierSignature` | No attestation, nonce unconsumed | `SweeftVerifierPQ.t.sol#test_StolenEvmKeyAloneCannotAttest` |
 | Replayed carrier signature | `BadCarrierSignature` (nonce advanced) | 1 attestation max | `SweeftCarrierDomain.t.sol` replay case |
 | Replayed verifier signature | `AlreadyAttested` first | 1 count max | verifier PQ suite |
 | Cross-chain carrier reuse | `BadCarrierSignature` | Unchanged escrow | carrier domain suite |

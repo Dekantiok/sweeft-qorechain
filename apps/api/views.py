@@ -5,7 +5,9 @@ escrow, disputes, proposals, board) without a wallet. Writes stay in the
 wallet UI (or the session-gated internal endpoints), never here.
 
 Units are explicit in every payload: `uqor` is the native token subunit
-(1 QOR = 1e6 uqor) and `wei` is the EVM lane equivalent (1 QOR = 1e18 wei).
+(1 QOR = 1e6 uqor) and `wei` is the contract-execution equivalent
+(1 QOR = 1e18 wei; the Cosmos lane invokes the same contracts, no EVM
+windows required).
 """
 
 from __future__ import annotations
@@ -68,7 +70,7 @@ def index(request):
                 "board": base + "board/",
                 "verifiers": base + "verifiers/",
             },
-            "notes": "Read-only. Units: uqor (native) and wei (EVM lane). Writes (buy, fund, release) happen in the wallet UI.",
+            "notes": "Read-only. Units: uqor (native) and wei (contract execution). Writes (buy, fund, release) happen in the wallet UI via QoreX native (Cosmos lane invokes the same contracts; no EVM windows required).",
         }
     )
 

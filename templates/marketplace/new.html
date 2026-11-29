@@ -72,7 +72,7 @@
         SHA-256 is written into the listing on QoreChain. Buyers can re-hash the file and verify it matches -
         nobody can silently change your terms. Creating a listing is signed natively by QoreX
         (ML-DSA-87 via <span class="hash">signAndBroadcast</span>) and needs a little QOR for gas —
-        no EVM window, no MetaMask.
+        the Cosmos lane invokes the same contracts; no EVM windows required.
     </div>
 </div>
 
@@ -122,7 +122,7 @@ publishButton?.addEventListener("click", async () => {
 
         const priceWei = qorToWei(priceText);
         // Native lane: the server ABI-encodes; QoreX signs via signAndBroadcast.
-        // No EVM window and no MetaMask needed — QoreX native is the only signer.
+        // The Cosmos lane invokes the same contracts; no EVM windows required.
         publishStatus.textContent = "Confirm the transaction in your wallet…";
         let txHash;
         if (delivery === "physical") {
@@ -156,7 +156,7 @@ publishButton?.addEventListener("click", async () => {
             "\n\nChecklist:\n" +
             "• Wallet connected (nav shows your address)\n" +
             "• QoreX extension installed (native signAndBroadcast is now the only signer;\n" +
-            "  MetaMask / EVM wallets are not used by this page)\n" +
+            "  the Cosmos lane invokes the same contracts; no EVM windows required)\n" +
             "• Enough QOR for gas"
         );
     }

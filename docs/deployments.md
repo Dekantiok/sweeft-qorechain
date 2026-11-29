@@ -343,16 +343,22 @@ and the full flow passes on-chain (below).
 
 ## Post-quantum integration status
 
+> Historical note (19 Nov 2026, EVM-lane era): the transactions below were
+> recorded when deployments ran inside a scoped authorization window. Current
+> user flows are QoreX-native only: the Cosmos lane invokes the same
+> contracts; no EVM windows required. Windows remain only as a testnet
+> relayer fallback.
+
 | Step | Transaction | Tier |
 |---|---|---|
 | ML-DSA-87 key registration (`MsgRegisterPQCKeyV2`) | `F260CE20…0BDE7` | `enrollment` |
-| Scoped EVM window (`MsgOpenEVMWindow`: 15,000 blocks / 200 txs / 30 QOR) | `B6C2AB7E…5D724A` | `pqc` (hybrid, 1 ML-DSA-87 layer) |
-| Contract deploys (EVM lane, inside the window) | see above | `classical` — protected by the window; release/refund authorization happens inside `SweeftVault` via `pqcVerify` |
+| Scoped authorization window (`MsgOpenEVMWindow`: 15,000 blocks / 200 txs / 30 QOR, historical) | `B6C2AB7E…5D724A` | `pqc` (hybrid, 1 ML-DSA-87 layer) |
+| Contract deploys (contract lane, historical window era) | see above | `classical` — release/refund authorization happens inside `SweeftVault` via `pqcVerify` |
 
 ## End-to-end evidence (19 Nov 2026)
 
-**Complete market scenario** (`tools/e2e_marketplace.py`): fund seller + verifier →
-register their PQ keys → open their scoped windows → DAO approves the verifier
+**Complete market scenario** (`tools/e2e_marketplace.py`, historical window-era tooling): fund seller + verifier →
+register their PQ keys → open their scoped authorization windows (tooling only) → DAO approves the verifier
 (propose → vote → execute, tx `0x3306B058…`) → seller lists → buyer purchases
 (escrow funded atomically) → seller marks delivered → verifier attests evidence
 → inspection window passes → buyer's ML-DSA-87 signature verified on-chain by
@@ -361,7 +367,7 @@ register their PQ keys → open their scoped windows → DAO approves the verifi
 | Step | Transaction |
 |---|---|
 | Seller PQ registration | `DF0284D6…AAFC` (height 10386444) |
-| Seller scoped EVM window | `B78A20AB…9A0C` (pqc_hybrid_verify event) |
+| Seller scoped authorization window (historical) | `B78A20AB…9A0C` (pqc_hybrid_verify event) |
 | Listing #0 created | `0xf5a4823073c28046870350cc0a60377cc15486a8733a8ee4811fd8212d6f1e45` |
 | Purchase → escrow #3 funded | `0xa9b9c7a883eb2d3b02f53ebd58a4f53f38abee0d8b68c14057ce0000255f674c` |
 | Mark delivered | `0x40330819f59afa59ea1dcaaad1d5ef2969c5dc541ef8e1376d2e6d9104a772d6` |
@@ -381,6 +387,7 @@ register their PQ keys → open their scoped windows → DAO approves the verifi
 ```bash
 # fund the deployer address from https://dashboard.qorechain.io/faucet, then:
 .venv/bin/python tools/qor_account.py register   # one-time PQ key registration
-.venv/bin/python tools/qor_account.py window     # open scoped EVM window
+# (deploys today use the native lane; the window command below is legacy
+#  relayer tooling only — users never need it)
 cd contracts && forge script script/Deploy.s.sol --rpc-url $QORECHAIN_EVM_RPC_URL --broadcast
 ```

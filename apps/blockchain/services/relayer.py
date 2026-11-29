@@ -1,9 +1,11 @@
-"""Relayer - submits EVM-lane transactions paid for by the project.
+"""Relayer - submits signature-authorized calls paid for by the project.
 
 User actions that are *authorized by signature* (escrow release/refund need the
 buyer's ML-DSA-87 signature) are permissionless on-chain, so the relayer can
 submit them without holding any user key. The relayer account is the project's
-own testnet account; it pays gas and keeps a scoped EVM window open.
+own testnet account; it pays gas and keeps a scoped authorization window open.
+Browser users always submit via QoreX native (Cosmos lane invokes the same
+contracts; no EVM windows required) — this relayer is a testnet-only dev path.
 
 Read-only helpers live in :mod:`apps.blockchain.services.reads` (no keys) and
 are re-exported here for backwards compatibility.

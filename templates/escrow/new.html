@@ -16,8 +16,8 @@
 
     <div class="mt-8 rounded-xl border border-control bg-neutral-950 p-6">
         <div>
-            <label for="f-seller" class="text-xs font-semibold uppercase tracking-wider text-neutral-400">Seller QoreChain address (qor1…)</label>
-            <input id="f-seller" type="text" placeholder="qor1…"
+            <label for="f-seller" class="text-xs font-semibold uppercase tracking-wider text-neutral-400">Seller QoreChain address (qor1 or 0x)</label>
+            <input id="f-seller" type="text" placeholder="qor1… or 0x…"
                    class="mt-2 w-full rounded-lg border border-neutral-700 bg-black/60 px-3 py-2 font-mono text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-white/60 focus:outline-none">
         </div>
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -72,7 +72,7 @@ document.getElementById("create-escrow")?.addEventListener("click", async () => 
     const amountStr = document.getElementById("f-amount").value.trim();
     const days = parseInt(document.getElementById("f-days").value, 10);
 
-    // Accept qor1… (native) or 0x… (EVM) — convert qor1 to hex for the contract.
+    // Accept a QoreChain address (qor1 or 0x) — convert qor1 to hex for the contract.
     let sellerHex = sellerInput;
     if (/^qor1[0-9a-z]{30,60}$/.test(sellerInput)) {
         try {
@@ -109,7 +109,7 @@ document.getElementById("create-escrow")?.addEventListener("click", async () => 
     const deadline = Math.floor(Date.now() / 1000) + days * 86400;
 
     try {
-        const mine = window.SWEEFT_WALLET_EVM || "";
+        const mine = window.SWEEFT_WALLET_ADDRESS || "";
         if (!/^0x[0-9a-fA-F]{40}$/.test(mine)) {
             status.textContent = "";
             alert("Connect your wallet first (top-right), then create the escrow.");

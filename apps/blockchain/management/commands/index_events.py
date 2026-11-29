@@ -1,4 +1,4 @@
-"""Management command: sync on-chain events into the local projection."""
+"""Management command: sync on-chain events into the local projection (native lane only)."""
 
 from django.core.management.base import BaseCommand
 

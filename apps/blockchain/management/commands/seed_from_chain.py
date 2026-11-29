@@ -61,13 +61,16 @@ class Command(BaseCommand):
                 + " — set them in the environment (see render.yaml)"
             )
 
-        for name in CONTRACTS:
-            cursor, _ = IndexerCursor.objects.get_or_create(contract_name=name)
-            cursor.last_processed_block = min(cursor.last_processed_block or 0, from_block)
-            if cursor.last_processed_block < from_block:
-                cursor.last_processed_block = from_block
-            cursor.save(update_fields=["last_processed_block", "updated_at"])
-            self.stdout.write(f"cursor {name:24s} -> {from_block}")
+        # Native-lane ingestion uses a single Cosmos-block cursor; the old
+        # per-contract EVM cursors no longer exist.
+        from apps.blockchain.services.native_sync import NATIVE_CURSOR
+
+        cursor, _ = IndexerCursor.objects.get_or_create(contract_name=NATIVE_CURSOR)
+        cursor.last_processed_block = min(cursor.last_processed_block or 0, from_block)
+        if cursor.last_processed_block < from_block:
+            cursor.last_processed_block = from_block
+        cursor.save(update_fields=["last_processed_block", "updated_at"])
+        self.stdout.write(f"cursor {NATIVE_CURSOR:24s} -> {from_block}")
 
         import time
 

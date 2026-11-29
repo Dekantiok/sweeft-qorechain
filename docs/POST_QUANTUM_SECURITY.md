@@ -25,15 +25,17 @@ Every fund-movement authorization in Sweeft is an ML-DSA-87 signature
 verified **by the contract** via QoreChain's `pqcVerify` precompile
 (`0x…0a01`), against the buyer's/verifier's/carrier's chain-registered key
 read via `pqcKeyStatus` (`0x…0a02`, which demands a registered + proven key).
-A classical signature can open/close windows and move EVM gas, but it cannot
-authorize: escrow release, refund, carrier attestation, or verifier
-attestation. Releases are permissionlessly submittable precisely because the
-signature is the authorization — `msg.sender` carries no authority.
+A classical signature alone cannot authorize: escrow release, refund, carrier
+attestation, or verifier attestation. Releases are permissionlessly
+submittable precisely because the signature is the authorization —
+`msg.sender` carries no authority. Users transact only through QoreX native
+signing (`MsgCrossVMCall` on the Cosmos lane invokes the same contracts);
+no EVM windows required.
 
-## 3. The role of classical EVM accounts
+## 3. The role of classical accounts
 
-Classical accounts retain three legitimate powers: (a) **funding** escrows
-(`createEscrow`, `fundEscrow`); (b) **arbitrary submission** of
+Classical (secp256k1) accounts retain three legitimate powers: (a) **funding**
+escrows (`createEscrow`, `fundEscrow`); (b) **arbitrary submission** of
 signature-authorized calls (relayers); (c) **own-credit withdrawal**
 (`withdrawCredits`). They NEVER authorize settlement, attestation, or
 governance execution by themselves.
@@ -43,7 +45,9 @@ governance execution by themselves.
 `_releaseMessage` / `_refundMessage` bind `(vault, escrow, buyer,
 recipient, amount, nonce)`; `qorechain-msg-v1|<cosmosChainId>|` is prepended
 on-chain. Only settlements deriving from stored escrow state, consumed per-
-escrow nonce, one terminal settlement per escrow.
+escrow nonce, one terminal settlement per escrow. The buyer submits these
+calls via QoreX native (`signAndBroadcast`); the Cosmos lane invokes the
+same contracts, so no EVM windows are required in any user flow.
 
 ## 5. Carrier authorization
 
@@ -126,6 +130,9 @@ needs wallet signatures.
 - Carrier attestation window is 7 days; `issuedAt` is signer-claimed.
 - Demo Carrier (`LOG-DEMO-001`) is simulated and production carriers need a
   `DEMO_CARRIER_MNEMONIC` isolated key; the relayer fallback is only for dev.
+- All user flows are QoreX-native only: the Cosmos lane invokes the same
+  contracts via `MsgCrossVMCall`. Authorization windows exist only as a
+  testnet relayer fallback and are never required of users.
 - AI daily accounting relies on the tool layer writing accurate spend rows;
   new tools must write `AgentAction` rows or caps will undercount it.
 - SweeftDAO (v1) remains deployed but inert (owns nothing; immutable target).

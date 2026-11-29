@@ -17,7 +17,7 @@
 
 {% if evm %}
 <div class="mt-6 rounded-xl border border-line bg-black/60 p-6">
-    <h2 class="text-sm font-semibold text-ink">EVM transaction (the honest label)</h2>
+    <h2 class="text-sm font-semibold text-ink">Contract transaction (the honest label)</h2>
     <dl class="mt-4 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
         <dt class="text-muted">Status</dt><dd class="{% if evm.status == 1 %}text-accent{% else %}text-accent{% endif %}">{% if evm.status == 1 %}success (1){% else %}reverted (0){% endif %}</dd>
         <dt class="text-muted">From</dt><dd class="hash text-muted break-all">{{ evm.from }}</dd>
@@ -25,10 +25,10 @@
         <dt class="text-muted">Value</dt><dd class="text-muted">{{ evm.value }} wei</dd>
         <dt class="text-muted">Block</dt><dd class="text-muted">{{ evm.block }}</dd>
         <dt class="text-muted">Signature tier</dt>
-        <dd class="text-muted">classical (EVM lane)</dd>
+        <dd class="text-muted">classical (contract execution lane — no native transport)</dd>
     </dl>
     <p class="mt-4 text-xs leading-relaxed text-muted">
-        EVM transactions carry no ML-DSA-87 layer: that's the chain's honest label, not a gap.
+        Direct contract-lane transactions carry no ML-DSA-87 layer: that's the chain's honest label, not a gap. The Cosmos lane invokes the same contracts; no EVM windows required.
         Sweeft's safety comes from <strong class="text-muted">in-contract verification</strong>: the vault
         checks the buyer's registered ML-DSA-87 signature via the <span class="hash">pqcVerify</span> precompile
         before any funds move. The precompile call is visible in the transaction trace on the explorer.

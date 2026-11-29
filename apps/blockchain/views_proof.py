@@ -64,7 +64,7 @@ def _tier_for(payload: dict) -> dict:
         "pqc": "Post-quantum (ML-DSA-87 hybrid) — the chain verified the signature layer",
         "enrollment": "Key enrollment — registers the account's ML-DSA-87 key (classical-signed, bootstrap-exempt)",
         "shake": "Native lane without an ML-DSA-87 layer",
-        "classical": "EVM lane — secp256k1 only. Settlement safety comes from the contract's on-chain pqcVerify, not the tx signature.",
+        "classical": "Contract execution lane — secp256k1 only. Settlement safety comes from the contract's on-chain pqcVerify, not the tx signature.",
     }
     events = payload.get("tx_response", {}).get("events", [])
     verified = any(
@@ -236,11 +236,11 @@ def security_page(request):
             "evidence": "registry ownership migrated from DAO v1 by executed proposal",
         },
         {
-            "action": "EVM spending",
-            "who": "Owner's own signed window",
-            "mechanism": "Scoped EVM windows (blocks / txs / value / targets), opened hybrid-signed; a stolen classical key is limited to the window budget.",
+            "action": "Relayer spending (dev/testnet only)",
+            "who": "Project relayer account (never a user key)",
+            "mechanism": "The Cosmos lane invokes the same contracts; no EVM windows required for users. The testnet relayer keeps a scoped authorization window, hybrid-signed, so a stolen classical key is limited to the window budget.",
             "anti_replay": "Window nonce / expiry on chain.",
-            "evidence": "deployer + buyer + seller + resolver windows shown in docs/deployments.md",
+            "evidence": "relayer health on this page; deployment history in docs/deployments.md",
         },
     ]
 

@@ -1,8 +1,9 @@
-"""Native-lane operations: PQ key registration and scoped EVM windows.
+"""Native-lane operations: PQ key registration and scoped authorization windows.
 
-Used by the relayer and management tooling. The server-side relayer never
-handles *user* keys — these helpers only manage the project's own testnet
-relayer/deployer account (testnet only).
+Used by the testnet-only relayer and management tooling. Browser users never
+need windows: the Cosmos lane invokes the same contracts via QoreX.
+The server-side relayer never handles *user* keys — these helpers only
+manage the project's own testnet relayer/deployer account (testnet only).
 """
 
 from __future__ import annotations

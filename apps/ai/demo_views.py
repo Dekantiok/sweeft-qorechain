@@ -232,14 +232,13 @@ def _sign_demo_quote(seller_unified, message: bytes) -> bytes:
 def _settle_via_evm(buyer_unified, marketplace_address, listing_id: int,
                      delivery_deadline: int, quote_price_wei: int,
                      expires_at: int, signature: bytes) -> str:
-    """Fallback settlement on the EVM lane via tools/qor_lib.
+    """Demo-only fallback settlement (testnet, team-run wallets) via tools/qor_lib.
 
-    Called when the native payable path is rejected by the chain
-    ("the evm lane cannot transfer funds") — the operative settlement
-    lane for this payable call, since purchaseWithQuote needs
-    msg.value == quotePrice which a fund-less cross-VM call cannot
-    supply. Opens the buyer window first (windows expire; the native
-    lane needs none, but the EVM lane does), then sends purchaseWithQuote.
+    Browser users never take this path: they sign via QoreX native and the
+    Cosmos lane invokes the same contracts. This fallback exists only because
+    Diana currently rejects payable cross-VM (``funds`` > 0) and
+    purchaseWithQuote needs msg.value == quotePrice. It opens the demo
+    buyer's authorization window (demo tooling only), then sends the call.
 
     Returns the tx hash hex string.
     """
@@ -256,7 +255,8 @@ def _settle_via_evm(buyer_unified, marketplace_address, listing_id: int,
 
     w3 = lib.get_w3()
     market = lib.contract(w3, "SweeftMarketplace")
-    # Ensure the buyer EVM window is live (windows expire; native needs none).
+    # Demo tooling only: ensure the demo buyer's authorization window is live
+    # (browser users never use windows — native needs none).
     lib.ensure_evm_window(
         buyer_unified,
         blocks=17280,

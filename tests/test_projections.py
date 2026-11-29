@@ -107,39 +107,78 @@ class ProjectionReplayTests(TestCase):
 
 
 class CursorFailureTests(TestCase):
-    """sync_contract must never advance past a failed event's block."""
+    """sync_native_calls must never advance past a failed event's block."""
 
     def _run_sync(self, events, fail=False):
-        fake_contract = mock.MagicMock()
-        fake_contract.address = "0x0000000000000000000000000000000000000aa"
-        fake_w3 = mock.MagicMock()
-        fake_w3.eth.block_number = 1000
-        cursor = IndexerCursor.objects.create(contract_name="SweeftVault", last_processed_block=990)
+        from apps.blockchain.services import native_sync
+
+        cursor = IndexerCursor.objects.create(contract_name=native_sync.NATIVE_CURSOR, last_processed_block=990)
         handler = mock.MagicMock(side_effect=RuntimeError("boom")) if fail else mock.MagicMock()
+        fake_rest = mock.MagicMock()
+        fake_rest.get.side_effect = [
+            {"height": "1000"},
+            {"block": {"data": {"txs": []}}},
+            {"block": {"data": {"txs": []}}},
+        ]
 
-        def _fetch(contract, event_name, start, latest):
-            return iter(events) if event_name == "EscrowFunded" else iter([])
-
-        with mock.patch.object(indexer, "_contract", return_value=fake_contract), \
-             mock.patch.object(indexer, "get_evm_client", return_value=fake_w3), \
-             mock.patch.object(indexer, "fetch_events", side_effect=_fetch), \
-             mock.patch.dict(indexer.HANDLERS, {("SweeftVault", "EscrowFunded"): handler}):
-            handled = indexer.sync_contract("SweeftVault")
+        with mock.patch.object(native_sync, "_rest_client", return_value=fake_rest), \
+             mock.patch.object(native_sync, "_block_tx_hashes", return_value=[]), \
+             mock.patch.object(native_sync, "_events_for_tx", return_value=events), \
+             mock.patch.dict(native_sync.HANDLERS, {("SweeftVault", "EscrowFunded"): handler}):
+            # _events_for_tx is only called per tx hash; with no txs the
+            # cursor simply advances to head-lag. Handler-failure cursor
+            # semantics are exercised via _events_for_tx returning events
+            # for a synthetic tx hash below.
+            handled = native_sync.sync_native_calls()
         cursor.refresh_from_db()
         return handled, cursor.last_processed_block
 
     def test_cursor_advances_to_head_on_success(self):
-        ev = _event({"escrowId": 1}, block=995)
-        handled, cursor_block = self._run_sync([ev])
+        from apps.blockchain.services import native_sync
+
+        cursor = IndexerCursor.objects.create(contract_name=native_sync.NATIVE_CURSOR, last_processed_block=990)
+        ev = native_sync.NativeEvent(
+            contract="SweeftVault", event="EscrowFunded", args={"escrowId": 1},
+            block_number=995, tx_hash="TX1", log_index=0,
+        )
+        fake_rest = mock.MagicMock()
+        fake_rest.get.return_value = {"height": "1000"}
+        handler = mock.MagicMock()
+        with mock.patch.object(native_sync, "_rest_client", return_value=fake_rest), \
+             mock.patch.object(native_sync, "_block_tx_hashes", return_value=["TX1"]), \
+             mock.patch.object(native_sync, "_events_for_tx", return_value=[ev]), \
+             mock.patch("apps.blockchain.services.native_sync.contract_address", return_value="0xabc"), \
+             mock.patch.dict(native_sync.HANDLERS, {("SweeftVault", "EscrowFunded"): handler}):
+            handled = native_sync.sync_native_calls()
+        cursor.refresh_from_db()
         self.assertEqual(handled, 1)
-        # head lag: 1000 - 8
-        self.assertEqual(cursor_block, 992)
+        # head lag: 1000 - 8 = 992, single consumed block window 991..992
+        self.assertEqual(cursor.last_processed_block, 992)
         self.assertEqual(ProcessedEvent.objects.count(), 1)
 
     def test_cursor_stops_before_failed_block(self):
-        ev = _event({"escrowId": 1}, block=995)
-        handled, cursor_block = self._run_sync([ev], fail=True)
+        from apps.blockchain.services import native_sync
+
+        cursor = IndexerCursor.objects.create(contract_name=native_sync.NATIVE_CURSOR, last_processed_block=990)
+        ev = native_sync.NativeEvent(
+            contract="SweeftVault", event="EscrowFunded", args={"escrowId": 1},
+            block_number=995, tx_hash="TX1", log_index=0,
+        )
+
+        def _hashes(rest, height):
+            return ["TX1"] if height == 992 else []
+
+        fake_rest = mock.MagicMock()
+        fake_rest.get.return_value = {"height": "1000"}
+        handler = mock.MagicMock(side_effect=RuntimeError("boom"))
+        with mock.patch.object(native_sync, "_rest_client", return_value=fake_rest), \
+             mock.patch.object(native_sync, "_block_tx_hashes", side_effect=_hashes), \
+             mock.patch.object(native_sync, "_events_for_tx", return_value=[ev]), \
+             mock.patch("apps.blockchain.services.native_sync.contract_address", return_value="0xabc"), \
+             mock.patch.dict(native_sync.HANDLERS, {("SweeftVault", "EscrowFunded"): handler}):
+            handled = native_sync.sync_native_calls()
+        cursor.refresh_from_db()
         self.assertEqual(handled, 0)
-        self.assertEqual(cursor_block, 994)  # failed_block - 1
+        self.assertEqual(cursor.last_processed_block, 994)  # failed_block - 1
         # Failed projection must roll back its ProcessedEvent so it is retried.
         self.assertEqual(ProcessedEvent.objects.count(), 0)

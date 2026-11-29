@@ -72,7 +72,7 @@
         <div class="rounded-xl border border-line bg-black/60 p-5 text-xs text-muted leading-relaxed">
             <div class="font-semibold text-muted mb-2">How buying works</div>
             <ol class="list-decimal list-inside space-y-1">
-                <li>Purchase natively: QoreX signs via signAndBroadcast (no EVM window, no MetaMask)</li>
+                <li>Purchase natively: QoreX signs via signAndBroadcast (the Cosmos lane invokes the same contracts; no EVM windows required)</li>
                 <li>Purchase: funds enter the on-chain escrow</li>
                 <li>Seller delivers, verifier attests</li>
                 <li>You sign the release: seller gets paid</li>
@@ -107,7 +107,7 @@ document.getElementById("sales-rep-form")?.addEventListener("submit", async (e) 
     }
 });
 // Buy flow: native-lane purchase — server-prepared MsgCrossVMCall signed by
-// QoreX (signAndBroadcast). No EVM window, no MetaMask.
+// QoreX (signAndBroadcast). The Cosmos lane invokes the same contracts.
 // purchase(uint256,uint64,uint256,bytes32) payable: maxPrice + metadata hash pin the terms.
 const buyButton = document.getElementById("buy-button");
 const LISTING_ID = {{ listing.on_chain_id }};

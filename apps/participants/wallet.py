@@ -2,8 +2,10 @@
 
 Flow (the same shape as the reference app, adapted to QoreChain):
   1. GET  /api/wallet/challenge/?address=...  → server issues a one-time message
-  2. The wallet signs it — QoreX with its ML-DSA-87 key (signArbitrary) or an
-     EVM wallet with personal_sign
+  2. The wallet signs it — QoreX with its ML-DSA-87 key (signArbitrary).
+     The Cosmos lane invokes the same contracts; no EVM windows required.
+     (A legacy personal_sign verification path is kept for API compatibility
+     only and is not offered in the UI.)
   3. POST /api/wallet/verify/                 → server verifies the signature
   4. The Django session remembers the account; the nav renders connected state.
 
@@ -126,7 +128,7 @@ def _verify_qorex(address: str, message: str, signature_pq_b64: str, message_sig
         try:
             address = hex_to_bech32(address)
         except Exception:
-            return False, "invalid EVM address"
+            return False, "invalid QoreChain address"
 
     # Key lookup: REST first, then the precompile fallback. Both are retried
     # once — transient RPC hiccups on the demo egressOtherwise look like an
@@ -201,7 +203,7 @@ def _verify_qorex(address: str, message: str, signature_pq_b64: str, message_sig
 
 
 def _verify_evm(address: str, message: str, signature_hex: str) -> tuple[bool, str]:
-    """Verify an EIP-191 personal_sign signature and recover the signer."""
+    """Legacy (API-only) personal_sign verification; the UI is QoreX-only."""
     try:
         from eth_account import Account
         from eth_account.messages import encode_defunct
@@ -423,9 +425,9 @@ def logout(request):
 # Server-prepared, client-signed pattern: the browser (QoreX) owns the keys,
 # so the server only *prepares* a ``MsgCrossVMCall`` for the connected
 # wallet's account; ``window.qorex.native.signAndBroadcast`` signs and
-# broadcasts it. This is the default path for every browser on-chain action;
-# the EVM ``sendTx`` helper is retained only as a QoreX-less fallback
-# (see ``SweeftWallet.sendNativeBySpec`` in static/js/sweeft-wallet.js).
+# broadcasts it. This is the default (and only) path for every browser
+# on-chain action — the Cosmos lane invokes the same contracts; no EVM
+# windows required (see ``SweeftWallet.sendNativeBySpec``).
 # ---------------------------------------------------------------------------
 
 #: Conservative gas limit when chain simulation is unavailable (see

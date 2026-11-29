@@ -1,9 +1,9 @@
 """QoreChain network configuration and low-level clients.
 
 All chain access in Sweeft goes through this package. Business logic must not
-talk to RPC endpoints directly — use `integrations.qorechain.contracts` and
-`integrations.qorechain.events` for reads, and prepare transactions for the
-user's wallet (the server never signs for users).
+talk to RPC endpoints directly — use `integrations.qorechain.contracts` for
+reads, and prepare transactions for the user's wallet (the server never
+signs for users).
 """
 
 from __future__ import annotations
@@ -59,10 +59,14 @@ def get_network() -> QoreChainNetwork:
 
 @functools.lru_cache(maxsize=1)
 def get_evm_client():
-    """Return a cached Web3 client for the EVM lane.
+    """Return a cached Web3 client for server-side contract reads.
 
-    Read-only usage: callers must never send raw signed transactions from the
-    server for user operations. Deploy/relayer scripts use their own keys.
+    This is NOT user transport: browser users sign via QoreX native
+    (``MsgCrossVMCall`` on the Cosmos lane invokes the same contracts; no EVM
+    windows required). Callers must never send signed transactions from the
+    server for user operations. Value transfer on the contract lane is
+    value in wei; native value is uqor (1 QOR = 10^12 wei). Deploy/relayer
+    scripts use their own keys.
     """
     from web3 import Web3
 

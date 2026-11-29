@@ -171,7 +171,7 @@
         <div class="rounded-xl border border-line bg-black/60 p-5 text-xs text-muted leading-relaxed">
             <div class="font-semibold text-muted mb-2">What the contract enforces</div>
             <ul class="list-disc list-inside space-y-1">
-                <li>Your registered ML-DSA-87 key signs the release: a leaked EVM key alone moves nothing</li>
+                <li>Your registered ML-DSA-87 key signs the release: a leaked secp256k1 key alone moves nothing</li>
                 <li>Only this escrow's exact terms (recipient, amount, nonce) are signed</li>
                 <li>The signature is verified on-chain by the pqcVerify precompile</li>
                 <li>A used signature can never be replayed</li>
@@ -375,7 +375,7 @@ revokeButton?.addEventListener("click", async () => {
 //  2. Ask QoreX to sign it with the account's ML-DSA-87 key (signArbitrary)
 //  3. POST the signature; Django relays release() and the contract verifies it
 // Settlement is credits-only: after release the seller withdraws via
-// withdrawCredits(): a plain EVM call, no signature needed.
+// withdrawCredits(): a plain contract call, no signature needed.
 const releaseButton = document.getElementById("release-button");
 const releaseStatus = document.getElementById("release-status");
 const ESCROW_ID = {{ escrow.on_chain_id }};

@@ -3,7 +3,9 @@
 
 Wraps the QoreChain Python SDK (qorsdk) and web3 for the operations the
 project's scripts need: account derivation, native-lane PQ key registration,
-scoped EVM windows, and EVM-lane transaction sending.
+scoped authorization windows, and contract-lane transaction sending.
+Dev/relayer tooling only: browser users sign via QoreX native (Cosmos lane
+invokes the same contracts; no EVM windows required).
 """
 
 from __future__ import annotations
