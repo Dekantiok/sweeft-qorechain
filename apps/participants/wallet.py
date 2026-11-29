@@ -415,3 +415,267 @@ def address_convert(request):
 def logout(request):
     request.session.pop(SESSION_KEY, None)
     return JsonResponse({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# Native (Cosmos) transaction preparation
+#
+# Server-prepared, client-signed pattern: the browser (QoreX) owns the keys,
+# so the server only *prepares* a ``MsgCrossVMCall`` for the connected
+# wallet's account; ``window.qorex.native.signAndBroadcast`` signs and
+# broadcasts it. The EVM ``sendTx`` flow is untouched — this is additive and
+# opt-in (see ``SweeftWallet.sendNativeBySpec`` in static/js/sweeft-wallet.js).
+# ---------------------------------------------------------------------------
+
+#: Conservative gas limit when chain simulation is unavailable (see
+#: ``_probe_gas_limit``); the wallet may still simulate at signing time.
+_FALLBACK_GAS_LIMIT = 1_000_000
+
+
+def _fetch_account_info(address: str) -> dict | None:
+    """Account number + sequence for ``address`` (None when not on chain)."""
+    from integrations.qorechain.native_relayer import _account_info
+
+    return _account_info(address)
+
+
+def _funds_from_payload(value_qor) -> tuple[list[dict[str, str]], str | None]:
+    """Convert a ``value_qor`` payload field into MsgCrossVMCall ``funds``.
+
+    1 QOR = 10^18 wei = 10^6 uqor, so a value must use at most 6 decimal
+    places. Returns ``(funds, None)`` or ``([], error_message)``.
+    """
+    if value_qor is None or value_qor == "":
+        return [], None
+    if isinstance(value_qor, bool):
+        return [], "value_qor must be a number"
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        dec = Decimal(str(value_qor))
+    except (InvalidOperation, ValueError):
+        return [], "value_qor must be a number"
+    if dec < 0:
+        return [], "value_qor must be >= 0"
+    uqor = dec * 10**6
+    if uqor != uqor.to_integral_value():
+        return [], "value_qor must convert to whole uqor units (max 6 decimal places)"
+    if uqor == 0:
+        return [], None
+    return [{"denom": "uqor", "amount": str(int(uqor))}], None
+
+
+def _coerce_args(entry: dict, args: list) -> tuple[list | None, str | None]:
+    """Coerce JSON args into ABI-encodeable values for ``entry``.
+
+    JSON cannot distinguish ``uint64`` from ``uint256`` or hex ``bytes32``
+    from plain strings, so each value is converted per its declared ABI
+    type. Returns ``(normalized_args, None)`` or ``(None, error_message)``.
+    """
+    from eth_utils import to_checksum_address
+
+    inputs = entry.get("inputs", [])
+    if len(args) != len(inputs):
+        return None, f"expected {len(inputs)} args for {entry['name']}, got {len(args)}"
+    normalized: list = []
+    for param, value in zip(inputs, args):
+        ptype = param["type"]
+        canon = {"uint": "uint256", "int": "int256"}.get(ptype, ptype)
+        name = param.get("name") or ptype
+        if canon == "address":
+            if not isinstance(value, str):
+                return None, f"arg {name}: address must be a string"
+            try:
+                normalized.append(to_checksum_address(value.strip()))
+            except Exception:
+                return None, f"arg {name}: invalid address"
+        elif canon.startswith("uint") or canon.startswith("int"):
+            if isinstance(value, bool) or value is None:
+                return None, f"arg {name}: expected an integer"
+            try:
+                ivalue = int(value, 16) if isinstance(value, str) and value.strip().lower().startswith("0x") else int(value)
+            except (ValueError, TypeError):
+                return None, f"arg {name}: expected an integer"
+            bits = int(canon[4:] if canon.startswith("uint") else canon[3:])
+            if canon.startswith("uint") and not 0 <= ivalue < 2**bits:
+                return None, f"arg {name}: out of range for {canon}"
+            if canon.startswith("int") and not -(2 ** (bits - 1)) <= ivalue < 2 ** (bits - 1):
+                return None, f"arg {name}: out of range for {canon}"
+            normalized.append(ivalue)
+        elif canon == "bool":
+            if not isinstance(value, bool):
+                return None, f"arg {name}: expected a boolean"
+            normalized.append(value)
+        elif canon == "string":
+            if not isinstance(value, str):
+                return None, f"arg {name}: expected a string"
+            normalized.append(value)
+        elif canon.startswith("bytes"):
+            if not isinstance(value, str):
+                return None, f"arg {name}: {canon} must be a hex string"
+            text = value.strip().lower()
+            if text.startswith("0x"):
+                text = text[2:]
+            try:
+                raw = bytes.fromhex(text)
+            except ValueError:
+                return None, f"arg {name}: invalid hex for {canon}"
+            if canon != "bytes":
+                size = int(canon[5:])
+                if len(raw) != size:
+                    return None, f"arg {name}: {canon} must be {size} bytes"
+            normalized.append(raw)
+        else:
+            return None, f"arg {name}: unsupported ABI type {ptype}"
+    return normalized, None
+
+
+def _probe_gas_limit(*, to_evm: str, calldata: bytes, funds: list[dict[str, str]]) -> int:
+    """Simulate a cross-VM call and return its gas limit (``auto_fee``).
+
+    The server cannot sign for the user, and the chain refuses unsigned
+    simulation ("no signatures supplied"), so the probe is signed by the
+    server's own deployer account (index 0, ``SWEEFT_DEPLOYER_MNEMONIC``) —
+    exactly like the relayer signs its own calls. Gas depends on the
+    contract execution, not on which account signs, so the estimate applies
+    to the caller's message. The probe bytes are discarded, never broadcast.
+
+    Raises on any failure; the caller falls back to ``_FALLBACK_GAS_LIMIT``.
+    """
+    import os
+
+    from qorsdk import build_cross_vm_call, derive_unified_account
+    from qorsdk.gas import auto_fee
+    from qorsdk.sign_eth import sign_hybrid_eth
+    from qorsdk.signbytes import SignBytesResolver
+
+    from integrations.qorechain.native_relayer import CHAIN_ID, REST_URL, _account_info
+
+    mnemonic = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip()
+    if not mnemonic:
+        raise RuntimeError("SWEEFT_DEPLOYER_MNEMONIC missing — cannot simulate")
+    deployer = derive_unified_account(mnemonic, index=0)
+    info = _account_info(deployer.cosmos)
+    if info is None:
+        raise RuntimeError("deployer account not found on chain")
+    version = SignBytesResolver().resolve(CHAIN_ID, rest_url=REST_URL)
+    probe_msg = build_cross_vm_call(
+        sender=deployer.cosmos,
+        source_vm="cosmwasm",
+        target_vm="evm",
+        target_contract=to_evm,
+        funds=funds,
+        payload=calldata,
+    )
+    probe = sign_hybrid_eth(
+        account=deployer,
+        chain_id=CHAIN_ID,
+        account_number=info["account_number"],
+        messages=[probe_msg],
+        fee={"amount": [], "gas": "0"},
+        sequence=info["sequence"],
+        sign_bytes_version=version,
+    )
+    fee = auto_fee(REST_URL, probe)
+    return int(fee["gas"])
+
+
+@require_POST
+def native_prepare(request):
+    """Prepare a native-lane ``MsgCrossVMCall`` for the connected wallet.
+
+    Body: ``{to_evm, fn_name, contract_name, args?, value_qor?, memo?}`` —
+    ``contract_name`` names a bundled ABI in ``integrations/qorechain/abi/``
+    and ``args`` are positional JSON values for ``fn_name``.
+
+    The message ``sender`` is always the session wallet's qor address —
+    never a client-supplied field — so a prepared message can only be
+    signed by its owner. Returns ``{chain_id, messages: [{typeUrl, value}],
+    memo, gasLimit, gas_estimated, sender, to, fn, calldata}`` for
+    ``window.qorex.native.signAndBroadcast``. 401 when no wallet is connected.
+    """
+    wallet = current_wallet(request)
+    if not wallet or not wallet.get("qor"):
+        return JsonResponse({"error": "wallet not connected"}, status=401)
+    try:
+        payload = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+
+    to_evm = (payload.get("to_evm") or "").strip()
+    fn_name = (payload.get("fn_name") or "").strip()
+    contract_name = (payload.get("contract_name") or "").strip()
+    args = payload.get("args", [])
+    memo = payload.get("memo", "") or ""
+
+    if not to_evm or not fn_name or not contract_name:
+        return JsonResponse({"error": "to_evm, fn_name and contract_name are required"}, status=400)
+    try:
+        from eth_utils import to_checksum_address
+
+        to_evm = to_checksum_address(to_evm)
+    except Exception:
+        return JsonResponse({"error": "to_evm must be a valid 0x address"}, status=400)
+    if not isinstance(args, list):
+        return JsonResponse({"error": "args must be a JSON array"}, status=400)
+    if not isinstance(memo, str) or len(memo) > 512:
+        return JsonResponse({"error": "memo must be a string of at most 512 characters"}, status=400)
+
+    funds, funds_error = _funds_from_payload(payload.get("value_qor"))
+    if funds_error:
+        return JsonResponse({"error": funds_error}, status=400)
+
+    from integrations.qorechain.native_relayer import _encode_calldata, _function_entry
+
+    try:
+        entry = _function_entry(contract_name, fn_name)
+    except FileNotFoundError:
+        return JsonResponse({"error": f"unknown contract_name: {contract_name}"}, status=400)
+    except KeyError:
+        return JsonResponse({"error": f"{fn_name} is not a function in {contract_name}"}, status=400)
+
+    normalized, args_error = _coerce_args(entry, args)
+    if args_error:
+        return JsonResponse({"error": args_error}, status=400)
+    try:
+        calldata = _encode_calldata(contract_name, fn_name, normalized)
+    except Exception as exc:
+        return JsonResponse({"error": f"could not ABI-encode call: {str(exc)[:200]}"}, status=400)
+
+    qor = wallet["qor"]
+    if _fetch_account_info(qor) is None:
+        return JsonResponse({"error": "connected account not found on chain (no funds?)"}, status=400)
+
+    from qorsdk import build_cross_vm_call
+
+    message = build_cross_vm_call(
+        sender=qor,
+        source_vm="cosmwasm",
+        target_vm="evm",
+        target_contract=to_evm,
+        funds=funds,
+        payload=calldata,
+    )
+    value_b64 = base64.b64encode(message.value.SerializeToString()).decode()
+
+    try:
+        gas_limit = _probe_gas_limit(to_evm=to_evm, calldata=calldata, funds=funds)
+        gas_estimated = True
+    except Exception:
+        logger.exception("native prepare: gas simulation failed, using fallback gas limit")
+        gas_limit = _FALLBACK_GAS_LIMIT
+        gas_estimated = False
+
+    return JsonResponse(
+        {
+            "chain_id": get_network().chain_id,
+            "messages": [{"typeUrl": message.type_url, "value": value_b64}],
+            "memo": memo,
+            "gasLimit": gas_limit,
+            "gas_estimated": gas_estimated,
+            "sender": qor,
+            "to": to_evm,
+            "fn": fn_name,
+            "calldata": "0x" + calldata.hex(),
+        }
+    )

@@ -17,6 +17,7 @@ import logging
 from django.db import transaction
 
 from apps.blockchain.models import IndexerCursor, ProcessedEvent
+from apps.blockchain.services.native_sync import sync_native_calls  # noqa: F401  (re-exported)
 from apps.blockchain.services.projections import (  # noqa: F401  (re-exported)
     HANDLERS,
     _catalog_entry,

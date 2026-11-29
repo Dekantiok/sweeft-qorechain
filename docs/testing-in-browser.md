@@ -107,6 +107,37 @@ at https://dashboard.qorechain.io/faucet).
 5. **Dashboard** — `/dashboard/` shows everything projected from chain events;
    *Refresh from chain* pulls the latest blocks.
 
+## 6. Native submissions (opt-in, QoreX lane)
+
+Buy/listing templates keep using the EVM `sendTx` flow. Native-lane
+submission is available as an opt-in helper for flows that want to skip the
+EVM window entirely — no page calls it yet:
+
+```js
+const hash = await SweeftWallet.sendNativeBySpec(
+  marketplaceAddress, "purchase", [listingId, deadline, maxPrice, hashBytes32],
+  { contract: "SweeftMarketplace", valueQor: "1.5", memo: "buy" }
+);
+```
+
+`sendNativeBySpec(to, fn, args, opts)` POSTs to
+`POST /api/wallet/native/prepare/` (`{to_evm, fn_name, contract_name, args,
+value_qor?, memo?}`), which:
+
+1. requires a connected session wallet (401 otherwise) and builds the
+   `MsgCrossVMCall` with `sender` = the session wallet's qor address —
+   never a client-supplied address;
+2. ABI-encodes `fn(*args)` from the bundled ABIs in
+   `integrations/qorechain/abi/` (address, uint256/uint64/uint8, bool,
+   bytes32/bytes4/bytes, string);
+3. simulates gas server-side (`auto_fee` over a throwaway probe signed by
+   the server's deployer account — the chain refuses unsigned simulation).
+
+The response `{chain_id, messages: [{typeUrl, value}], memo, gasLimit}`
+is passed straight to `window.qorex.native.signAndBroadcast`, which signs
+with the wallet's ML-DSA-87 key and broadcasts. If server-side simulation
+fails, `gas_limit` falls back to 1,000,000 and `gas_estimated: false` is set.
+
 ## Troubleshooting
 
 | Symptom | Fix |

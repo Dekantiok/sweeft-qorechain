@@ -470,6 +470,61 @@
         }
     }
 
+    // ------------------------------------------------------------------
+    // Transactions (native lane, opt-in) — server-prepared MsgCrossVMCall
+    // signed + broadcast by QoreX's native lane. Additive: EVM sendTx above
+    // is unchanged and remains the default for buy/listing flows.
+    //
+    // The server (POST /api/wallet/native/prepare/) ABI-encodes the call,
+    // wraps it in a MsgCrossVMCall for the *session* wallet, and simulates
+    // gas; the browser only forwards the prepared message to
+    // window.qorex.native.signAndBroadcast. No client-side protobuf or
+    // eth_abi dependency is needed.
+    // ------------------------------------------------------------------
+
+    function requireNativeSigner() {
+        const native = qorexNative();
+        if (!native) {
+            throw new Error("QoreX native wallet not detected — install the QoreX extension, then reload.");
+        }
+        if (typeof native.signAndBroadcast !== "function") {
+            throw new Error("This QoreX build does not expose signAndBroadcast — update QoreX to use native submissions.");
+        }
+        return native;
+    }
+
+    async function sendNativeBySpec(to, fn, args, opts = {}) {
+        const native = requireNativeSigner();
+        const prepared = await jsonPost("/api/wallet/native/prepare/", {
+            to_evm: to,
+            fn_name: fn,
+            contract_name: opts.contract || opts.contract_name,
+            args: args || [],
+            value_qor: opts.valueQor != null ? String(opts.valueQor) : undefined,
+            memo: opts.memo || "",
+        });
+        if (prepared.error) throw new Error(prepared.error);
+        let result;
+        try {
+            result = await native.signAndBroadcast({
+                chainId: prepared.chain_id,
+                messages: prepared.messages,
+                memo: prepared.memo || "",
+                gasLimit: prepared.gasLimit,
+            });
+        } catch (err) {
+            throw new Error(`QoreX signAndBroadcast: ${(err && err.message) || err}`);
+        }
+        // QoreX builds return the hash directly; accept common shapes.
+        if (typeof result === "string") return result;
+        if (result && typeof result === "object") {
+            const txHash = result.txHash || result.txhash || result.hash || result.tx_hash;
+            if (txHash) return txHash;
+            if (result.result && typeof result.result === "string") return result.result;
+        }
+        return result;
+    }
+
     async function copyAddress() {
         try {
             await navigator.clipboard.writeText(window.SWEEFT_WALLET_QOR || window.SWEEFT_WALLET_EVM || "");
@@ -488,6 +543,8 @@
         connectEvm,
         disconnect,
         sendTx,
+        sendNativeBySpec,
+        requireNativeSigner,
         copyAddress,
         shortAddress,
         evmProviders,
