@@ -228,7 +228,8 @@
             if (connectToast) { connectToast.innerHTML = html; connectToast.style.display = html ? "block" : "none"; }
         }
         if (connect && window.SweeftWallet) connect.addEventListener("click", async function () {
-            document.getElementById("wallet-modal").style.display = "none";
+            var modalEl = document.getElementById("wallet-modal");
+            if (modalEl) modalEl.style.display = "none";
             connectSpinner(connect, "Connecting…");
             try { await window.SweeftWallet.connectQorex(); connectStop(connect); }
             catch (err) { connectStop(connect); connectStatus('<span style="color:#fda4af">' + ((err && err.message) || err) + "</span>"); }
