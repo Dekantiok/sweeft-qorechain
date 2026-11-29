@@ -41,7 +41,7 @@ DEMO_CUSTODY_NOTE = (
 
 
 def _mnemonic() -> str:
-    value = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip()
+    value = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip().strip("\x22").strip("\x27")
     if not value:
         raise RuntimeError(
             "SWEEFT_DEPLOYER_MNEMONIC missing — demo custody needs the team mnemonic"
@@ -487,8 +487,15 @@ def demo_run(request):
     try:
         seller_unified = _unified(DEMO_SELLER_INDEX)
         buyer_unified = _unified(DEMO_BUYER_INDEX)
-    except (RuntimeError, KeyError) as exc:
-        return JsonResponse({"ok": False, "error": str(exc)}, status=503)
+    except Exception as exc:  # invalid/malformed mnemonic, unregistered key, ...
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": f"demo accounts unavailable: {type(exc).__name__}: {exc}",
+                "note": DEMO_NOTE,
+            },
+            status=503,
+        )
 
     try:
         _, _, marketplace_address = _marketplace()

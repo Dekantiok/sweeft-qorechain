@@ -175,9 +175,9 @@ def demo_carrier_keypair():
     import logging
     import warnings
 
-    mnemonic = os.getenv("DEMO_CARRIER_MNEMONIC", "")
+    mnemonic = os.getenv("DEMO_CARRIER_MNEMONIC", "").strip().strip('"').strip("'")
     if not mnemonic:
-        mnemonic = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "")
+        mnemonic = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip().strip('"').strip("'")
         if mnemonic:
             warnings.warn(
                 "Demo Carrier is using SWEEFT_DEPLOYER_MNEMONIC (owner keys). "
@@ -208,7 +208,7 @@ def demo_carrier_account():
 
     if get_network().network != "testnet":
         raise ValueError("Demo Carrier is testnet-only")
-    mnemonic = os.getenv("DEMO_CARRIER_MNEMONIC", "") or os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "")
+    mnemonic = (os.getenv("DEMO_CARRIER_MNEMONIC", "") or os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "")).strip().strip('"').strip("'")
     if not mnemonic:
         raise ValueError("Demo Carrier key is not configured — set DEMO_CARRIER_MNEMONIC")
     return derive_unified_account(mnemonic.strip(), index=6)

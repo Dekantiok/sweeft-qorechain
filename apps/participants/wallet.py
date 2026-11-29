@@ -554,7 +554,7 @@ def _probe_gas_limit(*, to_evm: str, calldata: bytes, funds: list[dict[str, str]
 
     from integrations.qorechain.native_relayer import CHAIN_ID, REST_URL, _account_info
 
-    mnemonic = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip()
+    mnemonic = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip().strip("\x22").strip("\x27")
     if not mnemonic:
         raise RuntimeError("SWEEFT_DEPLOYER_MNEMONIC missing — cannot simulate")
     deployer = derive_unified_account(mnemonic, index=0)

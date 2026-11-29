@@ -50,7 +50,7 @@ _ABI_DIR = Path(__file__).resolve().parent / "abi"
 
 
 def _mnemonic() -> str:
-    value = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip()
+    value = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip().strip("\x22").strip("\x27")
     if not value:
         raise RuntimeError(
             "SWEEFT_DEPLOYER_MNEMONIC missing in .env — run tools/qor_account.py new"

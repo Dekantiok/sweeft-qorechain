@@ -83,7 +83,7 @@ def die(message: str, code: int = 1) -> None:
 
 
 def mnemonic() -> str:
-    value = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip()
+    value = os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "").strip().strip("\x22").strip("\x27")
     if not value:
         die("SWEEFT_DEPLOYER_MNEMONIC missing in .env — run tools/qor_account.py new")
     return value
