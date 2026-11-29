@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import demo_views, views
 
 app_name = "ai"
 
@@ -14,4 +14,5 @@ urlpatterns = [
     path("api/ai/seller-mandate/<int:listing_id>/quote/sign/", views.seller_quote_sign, name="seller_quote_sign"),
     path("api/ai/mandate/<int:mandate_id>/<str:action>/", views.mandate_pause_revoke, name="mandate_pause_revoke"),
     path("api/ai/conversations/<int:conversation_id>/", views.conversation_detail, name="conversation"),
+    path("api/ai/demo-run/", demo_views.demo_run, name="demo_run"),
 ]

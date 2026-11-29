@@ -20,7 +20,10 @@
                 <a id="hero-escrow-link" href="/escrow/new/" class="btn btn-accent press {% if not wallet_attached %}hidden{% endif %}">New escrow</a>
                 <button id="hero-connect" class="btn press {% if wallet_attached %}hidden{% endif %}">Connect wallet</button>
                 <a href="/marketplace/" class="btn-ghost">Browse the marketplace</a>
+                <button id="demo-run-btn" type="button" class="btn-ghost">Try the demo: AI negotiation</button>
             </div>
+            <p class="mt-3 text-[12px] leading-[18px] text-muted">Team-run demo wallets on Diana testnet — no judge wallet needed, no judge funds moved.</p>
+            <p id="demo-run-status" class="mt-2 text-[13px] text-muted" role="status" aria-live="polite"></p>
             <div class="mt-8 flex flex-wrap gap-x-8 gap-y-2 text-[13px] text-muted motion-safe:animate-rise motion-safe:[animation-delay:320ms]">
                 <span><strong class="text-ink tabular-nums">{{ stats.listings_live }}</strong> listings live</span>
                 <span><strong class="text-ink tabular-nums">{{ stats.escrows_settled }}</strong> escrows settled</span>
@@ -215,6 +218,45 @@
     story.addEventListener("mouseleave", resume);
     story.addEventListener("focusin", pause);
     story.addEventListener("focusout", resume);
+
+    // One-click judge demo: POST /api/ai/demo-run/ (no auth, team demo wallets).
+    var demoBtn = document.getElementById("demo-run-btn");
+    var demoStatus = document.getElementById("demo-run-status");
+    if (demoBtn && demoStatus) {
+        demoBtn.addEventListener("click", async function () {
+            demoBtn.disabled = true;
+            demoStatus.textContent = "Running the demo settlement on Diana (team demo wallets)…";
+            try {
+                var resp = await fetch("/api/ai/demo-run/", {
+                    method: "POST",
+                    headers: { "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content },
+                });
+                var data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    throw new Error((data && data.error) || ("demo failed (" + resp.status + ")"));
+                }
+                var tx = data.tx_hash || "";
+                var link = data.explorer_url || ("https://explore.qore.network/tx/" + tx);
+                demoStatus.textContent = "";
+                var span = document.createElement("span");
+                span.textContent = "Settled listing #" + data.listing_id + " at " + data.desk_quote_price_qor + " QOR, tx ";
+                var a = document.createElement("a");
+                a.href = link;
+                a.textContent = tx.slice(0, 18) + "…";
+                a.rel = "noopener noreferrer";
+                a.style.textDecoration = "underline";
+                var note = document.createElement("span");
+                note.textContent = " (" + (data.note || "") + ")";
+                demoStatus.appendChild(span);
+                demoStatus.appendChild(a);
+                demoStatus.appendChild(note);
+            } catch (err) {
+                demoStatus.textContent = "Demo failed: " + (err.message || err);
+            } finally {
+                demoBtn.disabled = false;
+            }
+        });
+    }
 })();
 </script>
 {% endblock %}
