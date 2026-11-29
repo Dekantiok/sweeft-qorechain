@@ -40,8 +40,8 @@ from qorsdk.rest import RestClient
 from qorsdk.sign_eth import sign_classical_eth, sign_hybrid_eth
 from qorsdk.tx import broadcast, hybrid_sign_and_broadcast
 
-REST_URL = os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host")
-CHAIN_ID = os.getenv("QORECHAIN_CHAIN_ID", "qorechain-diana")
+REST_URL = os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host").strip().strip("\r").strip()
+CHAIN_ID = os.getenv("QORECHAIN_CHAIN_ID", "qorechain-diana").strip().strip("\r").strip()
 
 # 1 QOR = 10^18 wei = 10^6 uqor.
 _WEI_PER_UQOR = 10**12
@@ -200,7 +200,12 @@ def native_call(
     Returns the native tx hash (hex string).
     """
     unified = unified_account(account_index)
-    ensure_pqc_registered(unified)
+    try:
+        ensure_pqc_registered(unified)
+    except RuntimeError as exc:
+        # Self-diagnosing: include the base URL so a bad env value (e.g. a
+        # CR pasted into Render, or the wrong host) is visible in the error.
+        raise RuntimeError(f"PQC key status check failed via {REST_URL}: {exc}") from exc
 
     info = _account_info(unified.cosmos)
     if info is None:

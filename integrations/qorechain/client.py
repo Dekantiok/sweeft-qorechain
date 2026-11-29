@@ -44,10 +44,10 @@ def get_network() -> QoreChainNetwork:
         network=os.getenv("QORECHAIN_NETWORK", "testnet"),
         chain_id=os.getenv("QORECHAIN_CHAIN_ID", "qorechain-diana"),
         evm_chain_id=int(os.getenv("QORECHAIN_EVM_CHAIN_ID", "9800")),
-        rest_url=os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host"),
-        rpc_url=os.getenv("QORECHAIN_RPC_URL", "https://rpc-testnet.qore.host"),
-        evm_rpc_url=os.getenv("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host"),
-        explorer_url=os.getenv("QORECHAIN_EXPLORER_URL", "https://explore.qore.network"),
+        rest_url=os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host").strip(),
+        rpc_url=os.getenv("QORECHAIN_RPC_URL", "https://rpc-testnet.qore.host").strip(),
+        evm_rpc_url=os.getenv("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host").strip(),
+        explorer_url=os.getenv("QORECHAIN_EXPLORER_URL", "https://explore.qore.network").strip(),
         pqc_verify_address=os.getenv(
             "QORECHAIN_PQC_VERIFY_ADDRESS", "0x0000000000000000000000000000000000000a01"
         ),
