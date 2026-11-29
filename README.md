@@ -32,7 +32,7 @@ Open these on any running instance (localhost `:8001`, or the Render demo from [
 
 | Figure | Value | Label | How to check |
 |---|---|---|---|
-| Marketplace listings | **104** total: 86 active, 18 sold | **SEEDED** | `GET /api/v1/listings/` (`count`: 104) on any instance; `tools/seed_marketplace_100.py` (produces 100 catalog listings + early marketplace rows). Verified 29 Nov 2026 against the local DB. |
+| Marketplace listings | **106** total: 87 active, 19 sold | **SEEDED** | `GET /api/v1/listings/` (`count`: 106) on any instance; `tools/seed_marketplace_100.py` (produces 100 catalog listings + early rows + native attack-proof listings #104–#105). Verified 29 Nov 2026 against the local DB. |
 | Escrows | **21**: 10 completed, 5 funded, 4 release_eligible, 2 disputed | **SEEDED** | `GET /api/v1/escrows/` (`count`: 21); same seeder, purchases/attestations/releases in phase 2. |
 | Disputes | **2** (both `resolved`) | **SEEDED** | `GET /api/v1/disputes/`; one dispute comes from the seeder, the other from the recorded E2E run (`docs/deployments.md`). |
 | DAO proposals | **2** (1 executed) | **SEEDED** + **RECORDED** | `GET /api/v1/proposals/`; the executed one ("Migrate verifier governance to DAO v2") has its execution tx in `docs/deployments.md`. |

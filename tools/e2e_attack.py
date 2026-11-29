@@ -89,7 +89,7 @@ class AttackRunner:
 
     def _fresh_escrow(self) -> int:
         escrow_id = self.vault.functions.escrowCount().call()
-        deadline = self.w3.eth.get_block("latest")["timestamp"] + 86_400
+        deadline = self.w3.eth.get_block("latest")["timestamp"] + 2 * 86_400
         result = self._send(
             self.vault.functions.createEscrow(self.buyer.evm, self.seller.evm, deadline, AMOUNT),
             value=AMOUNT,

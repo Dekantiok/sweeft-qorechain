@@ -167,8 +167,8 @@ def escrow_proof(request, escrow_id: int):
 def drill_page(request):
     """Independent attack drill (own simulations, not an official drill participation)."""
     attacks = [
-        {"name": "Release with a wrong ML-DSA-87 key", "response": "refused (status 0)", "tx": ""},
-        {"name": "Release with a tampered amount", "response": "refused (status 0)", "tx": ""},
+        {"name": "Release with a wrong ML-DSA-87 key", "response": "refused (status 0)", "tx": "0x0a92786b80e9fe759f7265cceb9716be205c0a684352debc606eacf03da32a93"},  # escrow #21, 29 Nov 2026
+        {"name": "Release signed over a tampered amount", "response": "refused (status 0)", "tx": "0x222aeb37916e76aa872a7ee5330630f00baf3c1483ca36e1c1f7a102ae92976e"},  # escrow #22, 29 Nov 2026
         {
             "name": "Carrier attestation by a non-carrier",
             "response": "refused (status 0)",
