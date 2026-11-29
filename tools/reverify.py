@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -30,6 +31,7 @@ import django  # noqa: E402
 django.setup()
 
 RPC = os.getenv("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host")
+REST = os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host")
 
 # v9 stack (live since 27 Nov 2026), from docs/deployments.md — kept for the
 # bytecode section (backward compat with the drill page's "reverify" claim).
@@ -136,34 +138,89 @@ def _checks_pass(result: dict) -> tuple[bool, str]:
     return True, f"kind={kind}"
 
 
+def _receipt(w3, tx_hash: str):
+    """get_transaction_receipt with retries (Diana RPC resets under load)."""
+    last: Exception | None = None
+    for attempt in range(3):
+        try:
+            return w3.eth.get_transaction_receipt(tx_hash)
+        except Exception as exc:  # noqa: BLE001 - retry any transient RPC error
+            last = exc
+            time.sleep(0.5 * (attempt + 1))
+    raise last  # type: ignore[misc]
+
+
+def _cosmos_native_code(tx_hash: str) -> int | None:
+    """Native-lane (MsgCrossVMCall) txs are not on the EVM RPC; look them up
+    on Cosmos REST and return tx_response.code, or None if not found."""
+    import requests
+
+    raw = tx_hash[2:] if tx_hash.startswith("0x") else tx_hash
+    try:
+        resp = requests.get(f"{REST}/cosmos/tx/v1beta1/txs/{raw}", timeout=15)
+        if resp.status_code != 200:
+            return None
+        return int(resp.json().get("tx_response", {}).get("code", -1))
+    except Exception:
+        return None
+
+
 def verify_one(tx_hash: str, w3, verify_transaction) -> tuple[bool, str]:
     """Call verify_transaction() for one EVM hash; return (ok, detail)."""
     expected = _expected_status(tx_hash)
-    try:
-        result = verify_transaction(tx_hash)
-    except Exception as exc:
-        # Contract-creation txs (tx["to"] is None) make verify_transaction's
-        # to_checksum_address check raise TypeError("Exactly one of the
-        # passed values..."). Those are deployment txs, not Vault calls —
-        # fall back to the receipt-status check so they still PASS.
-        if "Exactly one of the passed values" in str(exc):
-            try:
-                receipt = w3.eth.get_transaction_receipt(tx_hash)
-            except Exception as exc2:
-                return False, f"receipt unreachable: {exc2}"
-            status = int(receipt["status"])
-            if status == expected:
-                return True, f"contract-creation tx status={status} block={receipt['blockNumber']}"
-            return False, f"contract-creation tx status={status}, expected {expected}"
-        return False, f"verify_transaction raised {type(exc).__name__}: {str(exc)[:120]}"
+    result = None
+    for attempt in range(2):
+        try:
+            result = verify_transaction(tx_hash)
+            break
+        except Exception as exc:
+            if attempt == 0:
+                continue
+            # Contract-creation txs (tx["to"] is None) make verify_transaction's
+            # to_checksum_address check raise TypeError("Exactly one of the
+            # passed values..."). Those are deployment txs, not Vault calls —
+            # fall back to the receipt-status check so they still PASS.
+            if "Exactly one of the passed values" in str(exc):
+                try:
+                    receipt = _receipt(w3, tx_hash)
+                except Exception as exc2:
+                    return False, f"receipt unreachable: {exc2}"
+                status = int(receipt["status"])
+                if status == expected:
+                    return True, f"contract-creation tx status={status} block={receipt['blockNumber']}"
+                return False, f"contract-creation tx status={status}, expected {expected}"
+            return False, f"verify_transaction raised {type(exc).__name__}: {str(exc)[:120]}"
+    if result is None:
+        return False, "verify_transaction raised (retried)"
     error = result.get("error", "")
     if error == "transaction not found on Diana EVM RPC":
-        return False, "not found on Diana EVM RPC"
+        # EVM RPC is occasionally flaky on long runs — retry twice before
+        # concluding the tx is missing.
+        for _ in range(2):
+            time.sleep(0.5)
+            try:
+                result = verify_transaction(tx_hash)
+                error = result.get("error", "")
+            except Exception:
+                continue
+            if error != "transaction not found on Diana EVM RPC":
+                break
+    if error == "transaction not found on Diana EVM RPC":
+        # Native-lane listings (created_tx is a Cosmos hash) live on the
+        # Cosmos lane, not the EVM RPC — verify via Cosmos REST instead.
+        # Cosmos success is tx_response.code == 0 (EVM receipt status 1).
+        # Native-lane hashes in the DB are successful listings, so expect 0.
+        code = _cosmos_native_code(tx_hash)
+        if code == 0:
+            return True, f"native-lane tx code={code} via Cosmos REST"
+        if code is not None:
+            return False, f"native-lane tx code={code}, expected 0"
+        return False, "not found on Diana EVM RPC or Cosmos REST"
     if error == "not a SweeftVault transaction":
         # verify_transaction only decodes Vault calls; fall back to the
         # receipt-status check so Marketplace / deployment txs still PASS.
         try:
-            receipt = w3.eth.get_transaction_receipt(tx_hash)
+            receipt = _receipt(w3, tx_hash)
         except Exception as exc:
             return False, f"receipt unreachable: {exc}"
         status = int(receipt["status"])

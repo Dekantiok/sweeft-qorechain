@@ -51,7 +51,7 @@
 {% if result.events %}
 <div class="mt-6 rounded-xl border border-line bg-black/60 p-6">
 <h2 class="panel-head">Decoded events</h2>
-{% for e in result.events %}<p class="mt-2 hash break-all text-xs text-muted">{{ e.type }} — {{ e|dictsort:"" }}</p>{% endfor %}
+{% for e in result.events %}<p class="mt-2 hash break-all text-xs text-muted">{{ e.type }}{% for k, v in e.items %}{% if k != "type" %} — {{ k }}: {{ v }}{% endif %}{% endfor %}</p>{% endfor %}
 </div>
 {% endif %}
 {% endif %}

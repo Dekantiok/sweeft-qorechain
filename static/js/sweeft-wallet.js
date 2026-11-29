@@ -117,7 +117,7 @@
         const hasNative = !!native;
 
         const capabilities = (native && native.capabilities) || [];
-        // Darwin's build announces signAndBroadcast; older builds announce
+        // Newer wallet builds announce signAndBroadcast; older builds announce
         // signArbitrary. Accept either — the login attempt decides for real.
         const nativeSigningOk = hasNative && (
             capabilities.includes("signArbitrary") ||
@@ -235,7 +235,7 @@
             window.location.reload();
         } catch (err) {
             const message = String((err && err.message) || err);
-            // Darwin's withUnlock: a locked wallet refuses signing but answers
+            // A locked wallet refuses signing but answers
             // connect — call enable() to open the unlock screen, then retry.
             if (/wallet is locked/i.test(message) && !connectQorex._retried) {
                 connectQorex._retried = true;

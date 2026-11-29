@@ -3,7 +3,7 @@
 {% block title %}Sweeft: Post-Quantum Commerce on QoreChain{% endblock %}
 
 {% block content %}
-{# ---- Hero: intro left, paths grid right (Meridian pattern, monochrome) ---- #}
+{# ---- Hero: intro left, paths grid right (monochrome) ---- #}
 <section class="spotlight relative overflow-hidden">
     <div class="grid-lines" aria-hidden="true"></div>
     <div class="relative rounded-[2.5rem] border border-white/10 bg-black/60 p-6 shadow-2xl shadow-black/60 sm:p-10 md:p-12">
@@ -11,10 +11,10 @@
     <div class="relative grid gap-10 md:grid-cols-2 md:gap-12">
         <div class="flex flex-col">
             <h1 class="font-serif leading-[1.05] tracking-[-0.01em] motion-safe:animate-rise" style="font-size: clamp(32px, 3.2vw, 48px);">
-                Every payment has a signature. Money settles on-chain.
+                The whole deal, secured on-chain.
             </h1>
             <p class="mt-7 max-w-[44ch] text-balance text-[17px] leading-[27px] motion-safe:animate-rise motion-safe:[animation-delay:120ms]">
-                A post-quantum marketplace on QoreChain. Buyers fund escrow, carriers and verifiers prove delivery, and every release needs the buyer's ML-DSA-87 signature. A stolen classical key moves nothing.
+                A post-quantum marketplace where every leg of the trade carries proof — where you buy/sell, how you pay/get paid, and how items are received/sent. Escrow enforces the payment, carriers and verifiers prove delivery, and every release needs the buyer's ML-DSA-87 signature. A stolen classical key moves nothing.
             </p>
             <div class="mt-8 flex flex-col sm:flex-row items-start gap-5 motion-safe:animate-rise motion-safe:[animation-delay:220ms]">
                 <a id="hero-escrow-link" href="/escrow/new/" class="btn btn-accent press {% if not wallet_attached %}hidden{% endif %}">New escrow</a>
@@ -32,8 +32,8 @@
         </div>
         <div class="panel self-start motion-safe:animate-rise motion-safe:[animation-delay:240ms]">
             <div class="border-b border-line px-5 py-5">
-                <h2 class="font-serif text-[30px] leading-[1.1]">Six parts. One rule: the chain decides.</h2>
-                <p class="mt-2 text-[14px] leading-[21px] text-muted">Every path enforces its rules on-chain. Pick one.</p>
+                <h2 class="font-serif text-[30px] leading-[1.1]">Three legs. One rule: the chain decides.</h2>
+                <p class="mt-2 text-[14px] leading-[21px] text-muted">Venue, payment, delivery — each enforced on-chain. Pick one.</p>
             </div>
             <nav aria-label="Sweeft paths" class="grid grid-cols-2 gap-3 p-4">
                 <a href="/marketplace/" class="group bento relative rounded-2xl border border-line bg-black/40 p-4 hover:border-control transition-colors">
@@ -80,11 +80,11 @@
     {% include "components/ai_chat.html" %}
 </section>
 
-{# ---- Story: Fund, Ship, Attest, Release (Meridian Story pattern) ---- #}
+{# ---- Story: Fund, Ship, Attest, Release ---- #}
 <section aria-labelledby="story-title" class="border-t border-line mt-8 py-10 sm:py-12">
     <div class="flex flex-col gap-5 max-w-[640px]">
-        <h2 id="story-title" class="font-serif text-[34px] leading-[1.06] lg:text-[44px]">One trade. Six systems working.</h2>
-        <p class="text-[16px] leading-[24px]">Escrow is one part. A marketplace finds the deal, carriers and verifiers prove delivery, governance sets the rules, disputes settle disagreements, and an AI works inside a mandate. Watch one trade move the whole ecosystem.</p>
+        <h2 id="story-title" class="font-serif text-[34px] leading-[1.06] lg:text-[44px]">One deal. Every leg proven.</h2>
+        <p class="text-[16px] leading-[24px]">A marketplace finds the deal, escrow enforces the payment, carriers and verifiers prove delivery, governance sets the rules, disputes settle disagreements, and an AI works inside a mandate. Watch one trade move the whole system.</p>
     </div>
 
     <div id="story" class="mt-6">

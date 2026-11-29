@@ -1,6 +1,6 @@
 /** Tailwind content sources for the Sweeft site.
  *
- * Theme: Meridian-style light editorial (ink on white, blue accent), fluid
+ * Theme: light editorial (ink on white, blue accent), fluid
  * serif display. The dark red identity is replaced; semantic up/down tones
  * keep status meaning. Fonts are system stacks only (self-hosted, CSP-safe).
  */

@@ -36,7 +36,7 @@ QoreX needing testnet mode.
 
 You say. "Don't trust the page. Check the chain."
 
-On screen. Switch to the explorer tab with the v8 vault, then open the
+On screen. Switch to the explorer tab with the v10 vault, then open the
 two recorded releases in docs/deployments.md. Show escrow completed and
 the seller credited 0.098 QOR. Open a proof URL such as /proof/escrow/1/
 and read the fields on screen, signature tier, nonce, eligibility.
@@ -57,7 +57,8 @@ submitting.
 
 You say. "Governance is stake-weighted with a timelock and a guardian
 veto, and the dispute board is random staked panels with a real appeal.
-No single party moves money."
+No one can release escrowed funds without the buyer's post-quantum
+signature — a stolen classical key moves nothing."
 
 On screen. Open governance, then disputes, then the security page. Point
 at the relayer health card and the gates table. End on the security page
@@ -67,5 +68,5 @@ testnet.
 ## Closing card (last 10 seconds, text on screen)
 
 Sweeft. Post-quantum commerce on QoreChain.
-Live on Diana. Vault 0x820C...869a.
+Live on Diana. Vault 0x7B6e...1Cdbc.
 Demo https://sweeft-qorechain.onrender.com/

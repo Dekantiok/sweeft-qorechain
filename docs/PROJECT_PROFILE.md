@@ -1,6 +1,6 @@
 # Sweeft — project profile (for build.qorechain.io)
 
-**Tagline:** A post-quantum escrow marketplace on QoreChain. AI agents negotiate price, the seller's key signs the deal, the chain verifies it.
+**Tagline:** Sweeft secures the whole deal — where you buy/sell, how you pay/get paid, and how items are received/sent — with post-quantum proof at every leg.
 
 **Category:** Post-Quantum dApp
 
@@ -8,7 +8,7 @@
 
 ## What it does
 
-Buyers fund escrow on Diana; carriers and verifiers prove delivery with ML-DSA-87 signatures; the seller's AI representative negotiates price within a floor/target mandate and auto-accepts at target; the seller signs the discounted price as a signed quote (`purchaseWithQuote`); the chain verifies it with `pqcVerify` and settles. Disputes go to a staked, randomly drawn resolver panel (committed future-block seed) with real appeal to a 5-resolver panel. Governance is stake-weighted DAO whose votes are PQ-signed.
+Sweeft secures the whole deal, not just the money. Ordinary marketplaces tell you what to buy and leave how to pay safely, how to get paid, and how the item reaches you to trust. Sweeft puts post-quantum proof on all three legs: **where you buy/sell** (on-chain listings, PQ login, AI negotiation settled by a seller-signed ML-DSA-87 quote); **how you pay/get paid** (escrow as the enforcement rail — every release/refund needs the buyer's ML-DSA-87 signature verified by `pqcVerify`, fees frozen at funding); **how items are received/sent** (carrier-signed tracking payloads + DAO-verifier evidence, verified on-chain — only real proof of delivery blocks a refund). Disputes go to a staked, randomly drawn resolver panel with real appeal to a 5-resolver panel; governance is a stake-weighted DAO (timelock + guardian veto) that owns vault, registry and board.
 
 ## Why it's post-quantum
 
@@ -16,19 +16,19 @@ Every fund-movement authorization — buyer release, refund, carrier attestation
 
 ## AI mandate
 
-Buyer budgets (per-tx + daily caps) and seller mandates (floor/target/strategy, auto-accept) are enforced deterministically in code, never by the model. The agent drafts and negotiates; the wallet signs. Prompt-injection posture: tool output is delimited as untrusted data, wallet is server-injected, counters are banded so the floor can't be extracted.
+Buyer budgets (per-tx + daily caps) and seller mandates (floor/target/strategy, auto-accept) are enforced deterministically in code, never by the model. The agent drafts and negotiates; the wallet signs. Prompt-injection posture: tool output is delimited as untrusted data, wallet is server-injected, counters are banded so the floor can't be extracted. Enforcement boundary: the buyer mandate is a Django pre-check (`tool_check_mandate`) — there is no per-user mandate on-chain for the browser path; the on-chain hard gates are the contract PQ signatures (release/refund need the buyer's ML-DSA-87, so the agent alone cannot move escrowed funds), and the authenticator spending window covers the testnet relayer path only. Without `MODEL_API_KEY` the assistant runs in an explicitly labeled demo mode (deterministic stub that really searches listings).
 
 ## Evidence
 
-- 100 seeded products (physical/digital/services) on v10 marketplace, 17 escrows across all lifecycle states, mixed team wallets
-- 221–793 honest checks: `tools/reverify.py` re-reads every recorded hash → **221 passed, 0 failed**
+- 106 seeded listings (87 active / 19 sold, physical/digital/services) on v10 marketplace, 21 escrows across all lifecycle states, mixed team wallets
+- `tools/reverify.py` re-reads every recorded hash → **223 passed, 0 failed** (14 release + 21 create + 21 fund + 106 listing + 56 docs + 5 bytecode; native-lane listings checked via Cosmos REST)
 - Independent attack drill: 5/5 live eth_call refusals (classical-only release, recipient manipulation, carrier replay, verifier replay, cross-chain reuse) + wrongful-key/tampered-amount from `tools/qday_attack_demo.py`
 - QCAI audit: **78/100 MEDIUM** on live v10 (Stage 8, 28 Nov 2026), mapped in `docs/AUDIT.md`
 
 ## Numbers
 
-- 106 on-chain listings (86 active / 18+ sold), 21 escrows
-- 198 Foundry + 106 Django tests; 221/221 reverify
+- 106 listings (87 active / 19 sold), 21 escrows
+- 198 Foundry + 119 Django tests; 223/223 reverify
 - Native-lane listing proven live (#105, `E9398EDE…d985D`), quote settlement (#2, 0.05 vs 0.06 asking, `0xb1dd…`)
 
 ## Links

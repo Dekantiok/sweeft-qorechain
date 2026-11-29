@@ -1,13 +1,13 @@
 # Sweeft demo on Render (native Python env).
 # Dashboard alternative: create a Web Service from this repo, then set the
-# sync:false vars below. All contract addresses point at the live v9 stack.
+# sync:false vars below. All contract addresses point at the live v10 stack.
 services:
   - type: web
     name: sweeft
     env: python
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
     # SQLite on the demo: ephemeral by default, so `seed_from_chain`
-    # rebuilds the projection from the v9 deployment block on every boot
+    # rebuilds the projection from the v10 deployment block on every boot
     # (idempotent, ~tens of thousands of blocks — seconds, not minutes).
     startCommand: python manage.py migrate && (python manage.py seed_from_chain --from-block 10907600 || echo "seed failed, starting with an empty projection that will sync on demand") && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /
