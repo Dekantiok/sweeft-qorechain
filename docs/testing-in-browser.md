@@ -52,7 +52,7 @@ official QoreX documentation, the capability split is:
 **QoreX native signs everything now.** Every on-chain action calls
 `SweeftWallet.sendNativeBySpec`, which prepares a server-side
 `MsgCrossVMCall` and hands it to `window.qorex.native.signAndBroadcast`.
-The EVM `sendTx` helper is retained only as a QoreX-less fallback and no
+The EVM `sendTx` helper has been removed and no
 template calls it; `sendNativeBySpec` otherwise throws a clear error
 ("QoreX native wallet not detected"). MetaMask is no longer needed in the
 UI: **QoreX signs logins, releases, and all transactions; that is the only
@@ -125,8 +125,7 @@ const hash = await SweeftWallet.sendNativeBySpec(
 `bytes32` values (`metadataHash`, …) are passed as `"0x…"` 64-hex strings;
 the prepare endpoint (`_coerce_args` in `apps/participants/wallet.py`)
 already coerces them to 32-byte values and ABI-encodes. The old
-`sendTx` helper (EVM lane) is untouched and kept only as a QoreX-less
-fallback — no template calls it.
+The EVM `sendTx` helper has been deleted — native `sendNativeBySpec` is the only submission path; no template calls any EVM helper.
 
 `sendNativeBySpec(to, fn, args, opts)` POSTs to
 `POST /api/wallet/native/prepare/` (`{to_evm, fn_name, contract_name, args,

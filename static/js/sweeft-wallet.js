@@ -347,54 +347,6 @@
         }
     }
 
-    async function connectEvm(entry) {
-        const provider = entry.provider;
-        localStorage.setItem(STORAGE_KEY, entry.info.rdns || entry.info.uuid);
-        try {
-            status(`Waiting for ${entry.info.name}…`);
-            const accounts = await provider.request({ method: "eth_requestAccounts" });
-            const address = accounts[0];
-            state.address = address;
-
-            state.chainId = await provider.request({ method: "eth_chainId" });
-            if (state.chainId !== DIANA.chainId) {
-                status(`Switching ${entry.info.name} to Diana…`);
-                await switchToDiana(provider);
-                state.chainId = await provider.request({ method: "eth_chainId" });
-                if (state.chainId !== DIANA.chainId) {
-                    throw new Error("please switch this wallet to QoreChain Diana (chain ID 9800)");
-                }
-            }
-
-            status("Sign the login message…");
-            const challenge = await fetch(
-                `/api/wallet/challenge/?address=${encodeURIComponent(address)}`,
-                { headers: { Accept: "application/json" } }
-            ).then((r) => r.json());
-
-            const signature = await requestEvmSignature(provider, address, challenge.message);
-
-            status("Verifying…");
-            const result = await jsonPost("/api/wallet/verify/", {
-                method: "evm",
-                address,
-                message: challenge.message,
-                signature,
-            });
-            if (result.error) throw new Error(result.error);
-
-            status("Connected — reloading…");
-            window.location.reload();
-        } catch (err) {
-            const message = String((err && err.message) || err);
-            const hint = isUnauthorizedError(err)
-                ? "<br><br>Open MetaMask and make sure it is <b>unlocked</b>, then use its " +
-                  "<i>Connected sites</i> screen to disconnect this site and press Connect again."
-                : "";
-            status(`<span style="color:#fda4af">${entry.info.name}: ${message}</span>${hint}`);
-        }
-    }
-
     async function disconnect() {
         try {
             await jsonPost("/api/wallet/logout/", {});
@@ -434,68 +386,8 @@
         }
     }
 
-    async function requireEvmProvider() {
-        await discoverEvmProviders();
-        const provider = selectedEvmProvider();
-        if (!provider) {
-            throw new Error(
-                "No signing EVM wallet available. Install MetaMask (QoreX's EVM lane cannot send transactions yet), then reload."
-            );
-        }
-        return provider;
-    }
 
-    async function sendTx({ to, data, value = 0n }) {
-        const provider = await requireEvmProvider();
-        const accounts = await provider.request({ method: "eth_requestAccounts" });
-        const from = accounts[0];
-        const chainId = await provider.request({ method: "eth_chainId" });
-        if (chainId !== DIANA.chainId) {
-            await switchToDiana(provider);
-        }
-        const tx = { from, to, data };
-        if (value > 0n) tx.value = "0x" + value.toString(16);
-        try {
-            return await provider.request({ method: "eth_sendTransaction", params: [tx] });
-        } catch (err) {
-            if (isUnauthorizedError(err)) {
-                // Re-request permission explicitly, then retry once.
-                await provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
-                const authorized = (await provider.request({ method: "eth_accounts" }))[0];
-                if (!authorized) throw new Error("Wallet reported no authorized account — unlock it and try again.");
-                tx.from = authorized;
-                return provider.request({ method: "eth_sendTransaction", params: [tx] });
-            }
-            throw err;
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Transactions (native lane) — server-prepared MsgCrossVMCall signed +
-    // broadcast by QoreX's native lane. This is the DEFAULT path for every
-    // on-chain action (marketplace, escrow, disputes, DAO). EVM sendTx above
-    // is kept only as a QoreX-less fallback and is no longer called by any
-    // template; without QoreX native signing, sendNativeBySpec throws.
-    //
-    // The server (POST /api/wallet/native/prepare/) ABI-encodes the call,
-    // wraps it in a MsgCrossVMCall for the *session* wallet, and simulates
-    // gas; the browser only forwards the prepared message to
-    // window.qorex.native.signAndBroadcast. No client-side protobuf or
-    // eth_abi dependency is needed.
-    // ------------------------------------------------------------------
-
-    function requireNativeSigner() {
-        const native = qorexNative();
-        if (!native) {
-            throw new Error("QoreX native wallet not detected — install the QoreX extension, then reload.");
-        }
-        if (typeof native.signAndBroadcast !== "function") {
-            throw new Error("This QoreX build does not expose signAndBroadcast — update QoreX to use native submissions.");
-        }
-        return native;
-    }
-
-    async function sendNativeBySpec(to, fn, args, opts = {}) {
+async function sendNativeBySpec(to, fn, args, opts = {}) {
         const native = requireNativeSigner();
         const prepared = await jsonPost("/api/wallet/native/prepare/", {
             to_evm: to,
@@ -535,16 +427,11 @@
         }
     }
 
-    // Discover early so sendTx works without opening the modal first.
-    discoverEvmProviders().catch(() => {});
-
     window.SweeftWallet = {
         openModal,
         closeModal,
         connectQorex,
-        connectEvm,
         disconnect,
-        sendTx,
         sendNativeBySpec,
         requireNativeSigner,
         copyAddress,
