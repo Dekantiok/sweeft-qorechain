@@ -314,8 +314,7 @@ Verified locally: production settings (sqlite + gunicorn) serve pages, `/static/
 
 ## Documentation
 
-- [`docs/implementation-blueprint.md`](docs/implementation-blueprint.md) — original implementation blueprint
-- [`docs/AUDIT.md`](docs/AUDIT.md) — QCAI audit (Stage 1 & 2) plus the response to the external security review (v5 hardening, finding by finding)
+- [`docs/AUDIT.md`](docs/AUDIT.md) — QCAI audit (Stages 1–8) plus the response to the external security review (v5 hardening, finding by finding), adversarial test record, adversary tiers and known limitations
 - [`docs/deployments.md`](docs/deployments.md) — testnet deployment record (v5–v10, roles, E2E evidence)
 - [`docs/proofs/`](docs/proofs/) — live testnet transaction inventory and the keeper attack log
 - [`AI_USAGE.md`](AI_USAGE.md) — how AI was used during development

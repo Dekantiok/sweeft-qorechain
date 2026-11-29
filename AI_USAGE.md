@@ -48,3 +48,12 @@ project progresses.
 - AI-generated conclusions are never counted as trusted oracle attestations.
 - The AI agent in the product spends only within an owner-signed, on-chain
   spending mandate; it cannot escalate its own limits.
+
+## Adversarial review pass (separate session, prompted to break the design)
+
+A second, independent review pass (distinct session, 19–21 Nov 2026) was
+prompted to attack rather than confirm. Its catches all became tests or fixes:
+
+- Contracts: release message amount-binding, goods-only fee base, DAO-to-registry-only reach, reward-pool sources, QoreSign payload drift — pinned by `SweeftMessageFormat.t.sol` against official QoreSign vectors.
+- Django/indexer: cursor retreat past failed projection blocks, on-chain metadata hash re-verification, Web3 field shadowing alignment.
+- Deliberately unchanged: open DAO membership (stake-gated dispute board is the Sybil control); AI output never enters the settlement path.

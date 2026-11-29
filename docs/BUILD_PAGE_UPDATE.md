@@ -2,7 +2,7 @@
 
 **Why:** the live build page still shows the old copy ("136 tests, Stage 6, MetaMask EVM lane,
 vault 0x820C…"). Judges land there before the repo. Sync the project page with the text below
-(About + How it's made + Numbers). The profile is also summarized in `docs/PROJECT_PROFILE.md`.
+(About + How it's made).
 **Note:** build.qorechain.io has no in-repo sync — update it from the project dashboard/“My space”.
 
 ## About (paste)

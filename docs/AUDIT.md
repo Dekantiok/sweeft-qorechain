@@ -1,11 +1,10 @@
 # Sweeft — QCAI Audit Record
 
 **Network:** QoreChain Diana testnet · **EVM chain ID 9800**
-**Contracts:** `contracts/src/` (6 contracts) · **Tests:** 189 Foundry + 81 Django
+**Contracts:** `contracts/src/` (6 contracts) · **Tests:** 198 Foundry + 119 Django
 **Auditors:** QoreChain dashboard Contract Auditor (EVM/Solidity setting) **and**
-Slither 0.11.6. Latest OBTAINED QCAI score **78/100, HIGH (Stage 7, on v9,
-27 Nov 2026)**. Slither 0.11.6 on v9: Vault 0 High / 0 Medium;
-cross-contract arbitrary-send/reentrancy triaged in
+Slither 0.11.6. Latest QCAI score **78/100, MEDIUM (Stage 8, on v10, 28 Nov 2026)**.
+Slither 0.11.6 on v9: Vault 0 High / 0 Medium; cross-contract arbitrary-send/reentrancy triaged in
 `docs/audit/stage-7/FINDINGS.md`.
 
 > Stage 1 report: [`docs/audit/stage-1/`](audit/stage-1/)
@@ -445,3 +444,38 @@ paths are not flagged beyond the previously-triaged Vault panels).
 `SweeftMarketplaceQuotes` Foundry tests pass (valid, wrong-buyer,
 expired, replayed, above-asking, unregistered-key). Django: 94 tests.
 Live discounted quote settled on v10 (tx `0xb1ddf102…`).
+
+## Adversarial test record (merged appendix)
+
+Every scenario below was executed; "outcome" is the on-chain result observed
+in Foundry (revert-equality + post-state assertions, never bare-revert-only).
+
+| Scenario | Expected rejection | Observed post-state | Test |
+|---|---|---|---|
+| Stolen verifier classical key only | `BadVerifierSignature` | No attestation, nonce unconsumed | `SweeftVerifierPQ.t.sol` |
+| Replayed carrier signature | `BadCarrierSignature` (nonce advanced) | 1 attestation max | CarrierDomain replay case |
+| Replayed verifier signature | `AlreadyAttested` first | 1 count max | verifier PQ suite |
+| Cross-chain / cross-contract carrier reuse | `BadCarrierSignature` | Unchanged escrow | carrier domain suite |
+| Malicious carrier (status flip) | Only truthful status verifies | last-status rule explicit | carrier monotonic tests |
+| Malicious verifier (wrong key) | `BadVerifierSignature` | Unchanged count | verifier PQ suite |
+| Duplicate threshold filling | `AlreadyAttested` | Count stays 1 | verifier PQ suite |
+| Unauthorized refund / release | Registration/signature gates | Funds locked in dispute / no credit movement | vault suites |
+| Redirected recipient | Impossible by construction (recipient from storage) | Attacker credit 0 | `SweeftAdversarial.t.sol` |
+| Altered amount | Creation-only funding | InvalidStatus on re-fund | adversarial suite |
+| DAO privilege escalation / timelock bypass | allowlist + timelock + stake quorum | Rejects | `SweeftDAO2.t.sol` suite |
+| Panel manipulation | Committed future-block seed | Deterministic draw | Phase 5 tests |
+| AI spending bypass | Cap refusals | `within_caps=false` | `test_ai_tools.py` |
+| Malicious token callback / reentrancy | No push payments in settle path | Reentrant receiver gains 0 | invariant suites |
+
+**Adversary tiers (PQ security model, condensed):** (1) classical-only attacker with stolen
+secp256k1 keys — CANNOT move funds, attest, settle or govern (core design target);
+(2) colluding parties — bounded by stake economics + appeal path; (3) Malicious PQ-key holder
+signing false facts — attested-trust risk, not key compromise; (4) block-proposer bias — ~1 bit
+on one draw, priced by stake + overturn slash; (5) prompt injection against the AI — harmless
+without valid signatures or above-cap spend.
+
+**Known limitations:** autopilot bearer signatures live until consumed (worst case early
+settlement, never redirection); `block.prevrandao` draw bias bounded by economics; carrier
+attestation window 7 days; Demo Carrier simulated; AI daily accounting relies on tool layer
+writing accurate spend rows; assumptions: PQC precompiles correct, validator collusion ≤ 1
+with­held block per slot, testnet tokens worthless.
