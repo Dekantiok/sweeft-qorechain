@@ -52,3 +52,9 @@ services:
         sync: false
       - key: SWEEFT_INTERNAL_TOKEN
         sync: false
+      # Demo custody: powers the one-click AI-negotiation demo (team-run
+      # demo wallets only). TESTNET mnemonic only — never a mainnet key.
+      - key: SWEEFT_DEPLOYER_MNEMONIC
+        sync: false
+      - key: DEMO_CARRIER_MNEMONIC
+        sync: false

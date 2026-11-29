@@ -284,8 +284,8 @@ Beyond the REST API, Sweeft's components ship as reusable packages (see `package
 The repo ships a `render.yaml` (native Python env, WhiteNoise static, v10 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral by default) and self-seeds from chain on every boot, so the marketplace is never empty: `seed_from_chain --from-block 10907600` (the v10 deployment block) rebuilds the projection from chain in seconds, and `manage.py sync_native` picks up native-lane calls the read-only seeding cannot see.
 
 1. On Render: **New → Blueprint** (or Web Service) from this repo — it reads `render.yaml`.
-2. Set the three `sync: false` vars: `DJANGO_ALLOWED_HOSTS` (your `*.onrender.com` host), `DJANGO_CSRF_TRUSTED_ORIGINS` (`https://…`) and `MODEL_API_KEY` (Meta Model API key for the AI assistant).
-3. Deploy. `collectstatic` runs at build; `migrate` + chain seed run at start.
+2. Set the `sync: false` vars: `DJANGO_ALLOWED_HOSTS` (your `*.onrender.com` host), `DJANGO_CSRF_TRUSTED_ORIGINS` (`https://…`), `MODEL_API_KEY` (Meta Model API key for the AI assistant), and `SWEEFT_DEPLOYER_MNEMONIC` — the **testnet** team mnemonic. It powers the one-click AI-negotiation demo (team-run demo wallets only; browser users never need it). Without it the demo button returns `SWEEFT_DEPLOYER_MNEMONIC missing`. Never put a mainnet key here.
+3. Deploy. `collectstatic` runs at build; `migrate` + chain seed run at start. Boot seeding backfills the full catalog from chain (read-only EVM logs, then one native pass), so the marketplace is never empty after a redeploy.
 
 Verified locally: production settings (sqlite + gunicorn) serve pages, `/static/` (WhiteNoise) and `/api/v1/` with the CSP nonce header, and a fresh sqlite DB seeds 7 listings + 4 escrows from the v10 deployment block.
 

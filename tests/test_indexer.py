@@ -60,13 +60,15 @@ class IndexerRegistryTests(SimpleTestCase):
         self.assertEqual(projections._wei_to_uqor(10**18), 1_000_000)
         self.assertEqual(projections._wei_to_uqor(1), 0)
 
-    def test_no_evm_sync_path_remains(self):
-        self.assertFalse(hasattr(indexer, "sync_contract"))
-        self.assertFalse(hasattr(indexer, "fetch_events"))
+    def test_evm_backfill_path_exists(self):
+        # Read-only historical backfill for EVM-lane history (demo seeding).
+        self.assertTrue(hasattr(indexer, "sync_contract"))
+        self.assertTrue(hasattr(indexer, "sync_evm_backfill"))
 
 
 class SyncAllResilienceTests(TestCase):
     def test_sync_all_is_native_only(self):
+        # Live refresh stays native-only; backfill is an explicit seed path.
         with mock.patch.object(indexer, "sync_native_calls", return_value=5) as native:
             results = indexer.sync_all()
         native.assert_called_once()
@@ -76,6 +78,58 @@ class SyncAllResilienceTests(TestCase):
         with mock.patch.object(indexer, "sync_native_calls", return_value=1):
             results = indexer.sync_all(max_rounds=1, include_legacy=True, run_native_first=False)
         self.assertEqual(results, {"NativeCalls": 1})
+
+    def test_sync_evm_backfill_isolates_contract_failures(self):
+        # A rate-limited RPC in one contract must not abort backfill for the
+        # others (Render boot seeds see shared-egress 429s).
+        def flaky(name, *, max_blocks=None):
+            if name == "SweeftVault":
+                raise RuntimeError("429 Too Many Requests")
+            return 2
+
+        with mock.patch.object(indexer, "sync_contract", side_effect=flaky):
+            results = indexer.sync_evm_backfill(max_rounds=1)
+        self.assertEqual(results["SweeftVault"], 0)
+        self.assertEqual(results["SweeftMarketplace"], 2)
+
+    def test_fetch_chunk_retries_transient_failures(self):
+        # _fetch_chunk_with_retry: transient 429s then success — no raise.
+        calls = []
+
+        def fake_fetch(contract, event_name, start, end):
+            calls.append((event_name, start, end))
+            if len(calls) < 3:
+                raise RuntimeError("429 Too Many Requests")
+            return ["ev"]
+
+        with mock.patch.object(indexer, "fetch_events", side_effect=fake_fetch):
+            out = indexer._fetch_chunk_with_retry(mock.MagicMock(), "EscrowCreated", 0, 100)
+        self.assertEqual(out, ["ev"])
+
+    def test_sync_contract_holds_cursor_on_chunk_failure(self):
+        # A fetch failure in a chunk must leave the cursor at the previous
+        # chunk end — never at the head over unprocessed history.
+        contract = mock.MagicMock()
+        fake_w3 = mock.MagicMock()
+        fake_w3.eth.block_number = 20_000
+        from apps.blockchain.models import IndexerCursor
+
+        IndexerCursor.objects.create(
+            contract_name="SweeftVault",
+            contract_address="0x7B6ecF4a3038ecd2c0C9a028dE68bcA44081Cdbc",
+            last_processed_block=0,
+        )
+        contract.address = "0x7B6ecF4a3038ecd2c0C9a028dE68bcA44081Cdbc"
+        with (
+            mock.patch.object(indexer, "_contract", return_value=contract),
+            mock.patch.object(indexer, "get_evm_client", return_value=fake_w3),
+            mock.patch.object(indexer, "_fetch_chunk_with_retry", side_effect=RuntimeError("RPC down")),
+        ):
+            handled = indexer.sync_contract("SweeftVault")
+        self.assertEqual(handled, 0)
+        cursor = IndexerCursor.objects.get(contract_name="SweeftVault")
+        # Held at pre-existing position (0), NOT advanced to head.
+        self.assertEqual(cursor.last_processed_block, 0)
 
     def test_sync_all_native_only_touches_native_lane(self):
         with mock.patch.object(indexer, "sync_native_calls", return_value=3) as native:

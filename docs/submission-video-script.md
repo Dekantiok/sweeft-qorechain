@@ -1,72 +1,98 @@
-# Sweeft submission video script (3 minutes)
+# Sweeft submission video script — silent, caption-only (3 minutes max)
 
-Format. Screen recording with voiceover. Open the demo, the explorer, and
-the proof pages in tabs before recording. Keep the cursor moving. Show real
-testnet data only. Total runtime target: 2 minutes 50 seconds.
+Format. Playwright screen-recorded, **no audio**. Every scene carries a burned-in
+caption bar (bottom, large type) + a scene label (top-left). One take per scene,
+stitched in order. Total runtime: **2:50**. Resolution 1280×800. Real testnet
+data only. Captions are written to be read cold (judges may watch muted).
 
-## 0:00 - 0:20 Opening
+Recorder setup: `recordVideo` context (1280×800), anonymous browser (no wallet),
+`waitUntil: 'domcontentloaded'`, 700ms settle between actions. Caption banner
+injected via `page.evaluate` before each scene (fixed, bottom, 72px, white on
+black/85). Scene label top-left, small caps.
 
-You say. "Every payment in Sweeft needs a post-quantum signature that the
-chain verifies. A stolen classical key moves nothing."
+## Scene 1 — Opening (0:00–0:15, 15s)
 
-On screen. Landing page, intro left, paths grid right. Scroll the hero
-slowly so the judges see both columns. Then point at the vault address
-line. Name both address forms, EVM hex and qor1.
+Action. `goto(BASE + '/')`; wait for "The whole deal, secured on-chain.";
+scroll hero top → vault stats line, hold 3s on "87 listings live · 10 escrows settled".
+Caption: "Sweeft secures the whole deal — where you buy/sell, how you pay/get paid,
+and how items are received/sent. Post-quantum proof at every leg."
+Label: "01 · THE DEAL"
 
-## 0:20 - 0:50 The problem and the lifecycle
+## Scene 2 — Problem + lifecycle (0:15–0:40, 25s)
 
-You say. "This is a commerce ecosystem. A buyer finds an item, funds an
-escrow, the seller ships it, a carrier and verifiers prove delivery, and
-only then does the buyer's ML-DSA-87 signature release the money."
+Action. `goto(BASE + '/#ai-assistant')` no — scroll to `#story` section;
+let the 4 steps auto-advance; pause 3s on step 4 ("Seller gets 0.098 of 0.1 QOR"
+after the 2% fee).
+Caption: "Ordinary marketplaces leave payment and shipping to trust.
+Sweeft makes the chain decide: escrow enforces payment, signed attestations
+prove delivery, the buyer's ML-DSA-87 signature authorizes release."
+Label: "02 · ONE TRADE, EVERY LEG PROVEN"
 
-On screen. Play the story section on the landing page. Let it auto-step
-through all four steps. Pause on step 4 where the seller receives 0.098 of
-0.1 QOR after the 2 percent fee.
+## Scene 3 — Where you buy/sell (0:40–1:05, 25s)
 
-## 0:50 - 1:20 Live purchase on the demo
+Action. `goto(BASE + '/marketplace/')`; click listing **#105 MacBook Pro 14**;
+on detail, scroll to the quote/buy area; show the seller-signed quote proof link.
+Then `goto(BASE + '/proof/tx/0xb1ddf102d2bc65061ecfb231ce5fa3e1a023608c0c7b05c0b302a28a3aa6345b/')`
+(the 0.05 vs 0.06 QOR discounted quote settlement).
+Caption: "Venue: on-chain listings. The seller's AI negotiates inside a
+floor/target mandate; the seller signs the discounted price as an ML-DSA-87
+quote — the chain settles it (0.05 vs 0.06 asking, live tx shown)."
+Label: "03 · WHERE YOU BUY/SELL"
 
-You say. "Here is the same flow live on Diana."
+## Scene 4 — How you pay / get paid (1:05–1:30, 25s)
 
-On screen. Open the marketplace. Open a listing. Follow the buy path as
-far as wallet connection allows on camera. If a wallet is not connected,
-show the connect dialog and point at the QoreX option and the note about
-QoreX needing testnet mode.
+Action. `goto(BASE + '/proof/escrow/1/')` (Completed, PQ nonce, fee split);
+then `goto(BASE + '/verify/?tx=0x84faffae2324ba1ec62718a5ea5a35d1010398f039dfbf4266ac49bd06e45139/')`
+(result + PQ checks render live).
+Caption: "Payment rail: release and refund need the buyer's ML-DSA-87 signature
+verified on-chain (pqcVerify). A stolen classical key moves nothing.
+Check any tx yourself at /verify/ — no mocks."
+Label: "04 · HOW YOU PAY / GET PAID"
 
-## 1:20 - 1:50 Proof on-chain
+## Scene 5 — How items are received/sent (1:30–1:55, 25s)
 
-You say. "Don't trust the page. Check the chain."
+Action. `goto(BASE + '/proof/escrow/1/')` back (hold on the attested/delivered
+flags); then `goto(BASE + '/drill/')` (3 attack classes, refused status 0).
+Caption: "Delivery is proven, not promised. Carrier signs a tracking payload
+the Vault verifies on-chain; DAO verifiers add a second layer. Only real
+proof blocks a refund. Non-carrier, wrong-key and tampered attacks revert."
+Label: "05 · HOW ITEMS MOVE"
 
-On screen. Switch to the explorer tab with the v10 vault, then open the
-two recorded releases in docs/deployments.md. Show escrow completed and
-the seller credited 0.098 QOR. Open a proof URL such as /proof/escrow/1/
-and read the fields on screen, signature tier, nonce, eligibility.
+## Scene 6 — Mandate-capped AI (1:55–2:20, 25s)
 
-## 1:50 - 2:20 The AI agent
+Action. `goto(BASE + '/#ai-assistant')`; scroll to the chat box (label shows
+"Model connected" or "Demo mode"); type nothing — hold; then open
+`/api/ai/seller-mandate/105/quote/` in a tab (JSON: needs_seller_signature=true).
+Caption: "AI negotiates and can buy inside a mandate you create (per-tx +
+daily caps, enforced in code before the agent may act). It cannot release
+funds, attest, or loosen its own limits — the wallet signs, the contract
+decides. Seller quotes likewise need the seller's wallet signature."
+Label: "06 · AI INSIDE A MANDATE"
 
-You say. "The AI finds items, negotiates, and buys inside a mandate you
-create. It cannot release funds, attest delivery, or loosen its own
-limits. The signed release binds recipient, amount, and nonce."
+## Scene 7 — When it breaks (2:20–2:45, 25s)
 
-On screen. Open the AI page. Show the mandate caps, then the chat. Ask
-the assistant to find an item under a budget and show the draft it
-returns. Then open the escrow page and show the Autopilot pre-authorization
-block. Say the sentence about the contract deciding and the AI only
-submitting.
+Action. `goto(BASE + '/governance/')` short hold; `goto(BASE + '/security/')`
+(scroll the gates table); end with the security-page gates.
+Caption: "Backstop: stake-weighted DAO (timelock + guardian veto) owns the
+rules; disputes draw a random staked panel with appeal to a larger panel.
+No one moves escrowed funds without the buyer's PQ signature."
+Label: "07 · BACKSTOP"
 
-## 2:20 - 2:50 Governance and disputes
+## Scene 8 — Closing card (2:45–2:55, 10s)
 
-You say. "Governance is stake-weighted with a timelock and a guardian
-veto, and the dispute board is random staked panels with a real appeal.
-No one can release escrowed funds without the buyer's post-quantum
-signature — a stolen classical key moves nothing."
+Action. Replace page content with a plain centered card (no nav): the title,
+vault address (EVM + qor1), demo URL. Hold full 10s, no cursor moves.
+Caption: "Sweeft — post-quantum commerce on QoreChain.
+Live on Diana (EVM 9800). Vault 0x7B6e…1Cdbc. Demo:
+https://sweeft-qorechain.onrender.com/"
+Label: none.
 
-On screen. Open governance, then disputes, then the security page. Point
-at the relayer health card and the gates table. End on the security page
-with the sentence about wrong-key and tampered releases reverting on
-testnet.
+## Master checklist (before upload)
 
-## Closing card (last 10 seconds, text on screen)
-
-Sweeft. Post-quantum commerce on QoreChain.
-Live on Diana. Vault 0x7B6e...1Cdbc.
-Demo https://sweeft-qorechain.onrender.com/
+- [ ] Duration ≤ 3:00 (target 2:50); 720p+; captions readable at 480p
+- [ ] No wallet link, private key, seed phrase, or token visible anywhere
+- [ ] Every hash/address on screen matches live README claims (v10 vault,
+      quote 0xb1ddf102…, release 0x84faffa…)
+- [ ] YouTube Unlisted (not Public); link placed where the submission form asks
+- [ ] Demo reachable on the Render URL (warm it ~2 min before upload — first
+      boot self-seeds from chain)

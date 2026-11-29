@@ -1,10 +1,11 @@
 """Management command: seed the local projection from chain (demo bootstrap).
 
-Sets each contract cursor to `--from-block` (default: the current stack's
-deployment block) and runs the full indexer sync. Idempotent: processed
-events are deduplicated by (tx_hash, log_index), so re-running only fetches
-new blocks. This is how a fresh demo database (sqlite, no history) gets its
-marketplace listings and escrows on first boot.
+Runs the read-only EVM backfill first (EVM-lane history the native scan
+cannot see — the pre-native catalog), then one native-lane pass (native
+listings/activity). Idempotent: processed events are deduplicated by
+(tx_hash, log_index), so re-running only fetches new blocks. This is how a
+fresh demo database (sqlite, no history — e.g. Render's ephemeral DB)
+gets its marketplace listings and escrows on first boot.
 
 Usage:
     python manage.py seed_from_chain --from-block 10773353
@@ -14,7 +15,7 @@ from __future__ import annotations
 
 from django.core.management.base import BaseCommand
 
-from apps.blockchain.services.indexer import CONTRACTS, sync_all
+from apps.blockchain.services.indexer import CONTRACTS, sync_all_native, sync_evm_backfill
 
 
 class Command(BaseCommand):
@@ -32,6 +33,17 @@ class Command(BaseCommand):
             type=int,
             default=3,
             help="Retry the sync this many times with backoff (demo boot RPCs are flaky)",
+        )
+        parser.add_argument(
+            "--native-history",
+            action="store_true",
+            help=(
+                "Also scan the full native (Cosmos MsgCrossVMCall) history from "
+                "--from-block. This is one REST call per Cosmos block (~60k+ "
+                "blocks = hours), so it is NOT the default: fresh demo DBs "
+                "start the native cursor at the tip (live refresh) and rely on "
+                "the EVM backfill for the pre-native catalog."
+            ),
         )
 
     def handle(self, *args, **options):
@@ -61,16 +73,31 @@ class Command(BaseCommand):
                 + " — set them in the environment (see render.yaml)"
             )
 
-        # Native-lane ingestion uses a single Cosmos-block cursor; the old
-        # per-contract EVM cursors no longer exist.
+        # EVM backfill runs first (pre-native catalog). The native cursor is
+        # only rewound to --from-block with --native-history: a fresh DB
+        # instead starts at the tip, so boot doesn't pay a 60k-block
+        # per-block REST scan. Live activity is indexed by sync_all_native.
         from apps.blockchain.services.native_sync import NATIVE_CURSOR
 
-        cursor, _ = IndexerCursor.objects.get_or_create(contract_name=NATIVE_CURSOR)
-        cursor.last_processed_block = min(cursor.last_processed_block or 0, from_block)
-        if cursor.last_processed_block < from_block:
-            cursor.last_processed_block = from_block
-        cursor.save(update_fields=["last_processed_block", "updated_at"])
-        self.stdout.write(f"cursor {NATIVE_CURSOR:24s} -> {from_block}")
+        for name in CONTRACTS:
+            evm_cursor, _ = IndexerCursor.objects.get_or_create(contract_name=name)
+            if evm_cursor.last_processed_block < from_block - 1:
+                evm_cursor.last_processed_block = from_block - 1
+                evm_cursor.save(update_fields=["last_processed_block", "updated_at"])
+        self.stdout.write(f"EVM cursors ({len(CONTRACTS)}) -> {from_block - 1}; backfilling EVM history...")
+
+        if options["native_history"]:
+            cursor, _ = IndexerCursor.objects.get_or_create(contract_name=NATIVE_CURSOR)
+            cursor.last_processed_block = min(cursor.last_processed_block or 0, from_block)
+            if cursor.last_processed_block < from_block:
+                cursor.last_processed_block = from_block
+            cursor.save(update_fields=["last_processed_block", "updated_at"])
+            self.stdout.write(f"cursor {NATIVE_CURSOR:24s} -> {from_block} (full native history; slow)")
+        else:
+            self.stdout.write(
+                f"native cursor left at tip (live refresh); full native history "
+                f"needs --native-history"
+            )
 
         import time
 
@@ -79,7 +106,11 @@ class Command(BaseCommand):
         attempts = max(1, options["retries"])
         for attempt in range(1, attempts + 1):
             try:
-                results = sync_all()
+                results = dict(sync_evm_backfill())
+                try:
+                    results.update(sync_all_native())
+                except Exception as exc:  # native lane down: EVM result already stands
+                    self.stdout.write(self.style.WARNING(f"native pass failed: {exc}"))
                 total = sum(results.values())
             except Exception as exc:  # RPC down or rate-limited: back off, retry
                 results, total = {}, 0

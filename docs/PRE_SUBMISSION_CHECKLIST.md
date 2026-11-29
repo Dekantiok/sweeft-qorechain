@@ -31,7 +31,7 @@ winners announced **16 Dec** (live demo show) · prizes paid Dec 17–22 in stab
 
 - [ ] **Build page profile is stale** — `/p/sweeft` still says "136 tests, Stage 6, MetaMask EVM lane". Sync with `docs/BUILD_PAGE_UPDATE.md` (paste-ready v10 copy). Judge impressions form there before opening the repo.
 - [ ] Video closing card: v10 vault `0x7B6e…1Cdbc` ✅ in script (old `0x820C…` removed)
-- [ ] Demo warm-up: Render demo self-seeds on boot (SQLite ephemeral) — open it once before judging windows; QoreX must be in **Testnet (Diana)** mode (note already in UI)
+- [ ] Demo warm-up: Render demo self-seeds on boot (SQLite ephemeral; backfill rebuilds the catalog from chain — open it once before judging windows). **Also set `SWEEFT_DEPLOYER_MNEMONIC` (testnet team mnemonic) in the Render dashboard** or the "Try the demo" button fails with `SWEEFT_DEPLOYER_MNEMONIC missing`. QoreX must be in **Testnet (Diana)** mode (note already in UI)
 - [ ] `/verify/`, `/drill/`, `/proof/` judge path re-tested end-to-end from a clean browser (nov 29 fixes: verify-500 resolved, drill badge = 223/0)
 
 ## 4. Social proof gap vs. Pocket Drop (closes the 1st-place gap)
