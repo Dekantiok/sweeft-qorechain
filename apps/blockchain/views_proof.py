@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET
 
 from apps.blockchain.services.reads import RelayerError, escrow_state
 from apps.escrow.models import Escrow
+from apps.marketplace.models import Listing
 from integrations.qorechain.client import get_network
 
 logger = logging.getLogger(__name__)
@@ -262,3 +263,122 @@ def security_page(request):
             "relayer": relayer,
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Judge evidence hub (/proof/) — claims with code locations + live envelopes.
+# DB reads only (no RPC), so the page renders offline / in tests. Live chain
+# verification is linked out to /verify/ and /proof/tx/<hash>/.
+# ---------------------------------------------------------------------------
+
+_QUOTE_SETTLEMENT_TX = "0xb1ddf102d2bc65061ecfb231ce5fa3e1a023608c0c7b05c0b302a28a3aa6345b"
+_ATTACK_REFUSED_TX = "0x531f3ba7561f669e0480f7124cebbe5a41425a998282e48d4618eb8cd92d0a66"
+
+
+def _norm_tx(value: str | None) -> str | None:
+    """DB stores bare hex (64 chars); normalize to 0x-prefixed or None."""
+    if not value:
+        return None
+    v = value.strip()
+    if not v:
+        return None
+    return v if v.startswith("0x") else f"0x{v}"
+
+
+@require_GET
+def proof_index(request):
+    """Judge evidence hub: each claim with code location + live envelope."""
+    import os
+
+    network = get_network()
+
+    # -- Live DB envelopes --------------------------------------------------
+    example_release = (
+        Escrow.objects.filter(state=Escrow.State.COMPLETED)
+        .exclude(release_tx="")
+        .order_by("on_chain_id")
+        .first()
+    )
+    example_release_tx = _norm_tx(example_release.release_tx) if example_release else None
+    example_release_escrow_id = example_release.on_chain_id if example_release else None
+
+    # Discounted quote settlement: escrow #0's create_tx is the
+    # purchaseWithQuote tx (listing #2, 0.06 -> 0.05 QOR, nonce 0).
+    quote_escrow = Escrow.objects.filter(on_chain_id=0).first()
+    quote_tx = _norm_tx(quote_escrow.create_tx) if quote_escrow else _QUOTE_SETTLEMENT_TX
+    if not quote_tx:
+        quote_tx = _QUOTE_SETTLEMENT_TX
+
+    escrow_count = Escrow.objects.count()
+    completed_count = Escrow.objects.filter(state=Escrow.State.COMPLETED).count()
+    disputed_count = Escrow.objects.filter(state=Escrow.State.DISPUTED).count()
+    carrier_attested_count = Escrow.objects.filter(carrier_attested=True).count()
+    listing_count = Listing.objects.count()
+    sold_count = Listing.objects.filter(status=Listing.Status.SOLD).count()
+
+    vault_address = os.getenv("SWEEFT_VAULT_ADDRESS", "")
+    marketplace_address = os.getenv("SWEEFT_MARKETPLACE_ADDRESS", "")
+    registry_address = os.getenv("SWEEFT_ORACLE_REGISTRY_ADDRESS", "")
+    board_address = os.getenv("SWEEFT_DISPUTE_BOARD_ADDRESS", "")
+
+    qcai = {
+        "score": "78/100",
+        "risk": "MEDIUM",
+        "date": "28 Nov 2026",
+        "pdf_name": "QoreChain_Audit_Contract_1795867840392.pdf",
+        "pdf_path": "docs/audit/stage-8/QoreChain_Audit_Contract_1795867840392.pdf",
+        "pdf_url": "/proof/audit/stage-8.pdf",
+        "pdf_github": "https://github.com/Dekantiok/sweeft-qorechain/blob/main/docs/audit/stage-8/QoreChain_Audit_Contract_1795867840392.pdf",
+        "false_positive_summary": (
+            "3 High/Medium findings are false positives or already-fixed template re-flags "
+            "(Q8-2 overflow, Q8-3 unchecked returns, Q8-4 reentrancy); "
+            "the single HIGH (Q8-1) is the documented one-shot wiring constraint."
+        ),
+        "findings": [
+            {"id": "Q8-1", "severity": "HIGH", "location": "SweeftVault.sol:194-200,203-209", "disposition": "Known one-shot limitation (onlyDeployer wiring, unchecked once)"},
+            {"id": "Q8-2", "severity": "MEDIUM", "location": "SweeftVault.sol:544-548", "disposition": "Already fixed Stage 5 (overflow guard in _feeForAmount)"},
+            {"id": "Q8-3", "severity": "MEDIUM", "location": "SweeftVault.sol:330,342", "disposition": "Already fixed (typed registry calls, checked withdrawCredits)"},
+            {"id": "Q8-4", "severity": "MEDIUM", "location": "SweeftVault.sol:330,342", "disposition": "False positive (credits-only settlement, CEI + nonReentrant)"},
+            {"id": "Q8-5", "severity": "LOW", "location": "SweeftDisputeBoard.sol", "disposition": "Already fixed (bounded _drawPanel, MAX_DRAW_ATTEMPTS=128)"},
+            {"id": "Q8-6", "severity": "INFO", "location": "All contracts", "disposition": "Not applicable by design (escrow vault, no token)"},
+        ],
+    }
+
+    return render(
+        request,
+        "proof/index.html",
+        {
+            "network": network,
+            "vault_address": vault_address,
+            "marketplace_address": marketplace_address,
+            "registry_address": registry_address,
+            "board_address": board_address,
+            "example_release_tx": example_release_tx,
+            "example_release_escrow_id": example_release_escrow_id,
+            "quote_tx": quote_tx,
+            "attack_tx": _ATTACK_REFUSED_TX,
+            "escrow_count": escrow_count,
+            "completed_count": completed_count,
+            "disputed_count": disputed_count,
+            "carrier_attested_count": carrier_attested_count,
+            "listing_count": listing_count,
+            "sold_count": sold_count,
+            "qcai": qcai,
+        },
+    )
+
+
+@require_GET
+def audit_stage8_pdf(request):
+    """Serve the QCAI Stage 8 PDF from the repo (docs/audit/stage-8/)."""
+    from django.http import FileResponse, HttpResponseNotFound
+    from pathlib import Path
+
+    from config.settings.base import BASE_DIR
+
+    pdf = (BASE_DIR / "docs" / "audit" / "stage-8" / "QoreChain_Audit_Contract_1795867840392.pdf").resolve()
+    # Keep the serve root constrained to docs/audit/stage-8/.
+    allowed = (BASE_DIR / "docs" / "audit" / "stage-8").resolve()
+    if allowed not in pdf.parents or not pdf.exists():
+        return HttpResponseNotFound("Stage 8 audit PDF not found")
+    return FileResponse(open(pdf, "rb"), content_type="application/pdf")

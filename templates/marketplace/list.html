@@ -5,7 +5,10 @@
 {% block content %}
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
     <div>
-        <h1 class="font-serif text-[28px] leading-[1.1] lg:text-[34px]">Marketplace</h1>
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="font-serif text-[28px] leading-[1.1] lg:text-[34px]">Marketplace</h1>
+            <span class="rounded-full border border-control bg-black/60 px-3 py-1 text-[11px] text-muted">Seeded demo — multi-actor testnet activity</span>
+        </div>
         <p class="mt-1 text-sm text-muted">{{ listings|length }} listing{{ listings|length|pluralize }}: every purchase settles through PQ-protected escrow</p>
     </div>
     <div class="flex items-center gap-3">

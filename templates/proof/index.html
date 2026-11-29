@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+
+{% block title %}Proof hub: Sweeft{% endblock %}
+
+{% block content %}
+<div>
+    <h1 class="font-serif text-[28px] leading-[1.1] lg:text-[34px]">Judge evidence: every claim has code + a live envelope</h1>
+    <p class="mt-2 max-w-3xl text-sm leading-[21px] text-muted">
+        This page is the evidence hub for Sweeft on QoreChain Diana. Each section states the
+        claim, points at the exact contract location, and shows a live envelope (a real
+        transaction from the database, linked to the explorer and to the live verifier).
+        No mocks: every hash below is re-checkable with <span class="hash">tools/reverify.py</span>
+        or at <a href="/verify/" class="text-accent underline underline-offset-4">/verify/</a>.
+    </p>
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <span class="rounded-full border border-control bg-black/60 px-3 py-1 text-muted">Seeded demo — multi-actor testnet activity</span>
+        <span class="text-muted">Activity below comes from seeded demo wallets, not organic users.</span>
+    </div>
+</div>
+
+<div class="mt-8 grid gap-4 sm:grid-cols-3">
+    <div class="rounded-xl border border-line bg-black/60 p-5">
+        <div class="text-xs uppercase tracking-wider text-muted">Escrows indexed</div>
+        <div class="mt-1 text-xl font-bold text-accent">{{ escrow_count }}</div>
+        <div class="mt-1 text-xs text-muted">{{ completed_count }} completed · {{ disputed_count }} disputed</div>
+    </div>
+    <div class="rounded-xl border border-line bg-black/60 p-5">
+        <div class="text-xs uppercase tracking-wider text-muted">Listings indexed</div>
+        <div class="mt-1 text-xl font-bold text-accent">{{ listing_count }}</div>
+        <div class="mt-1 text-xs text-muted">{{ sold_count }} sold</div>
+    </div>
+    <div class="rounded-xl border border-line bg-black/60 p-5">
+        <div class="text-xs uppercase tracking-wider text-muted">Carrier-attested escrows</div>
+        <div class="mt-1 text-xl font-bold text-accent">{{ carrier_attested_count }}</div>
+        <div class="mt-1 text-xs text-muted">v2 domain (see §2)</div>
+    </div>
+</div>
+
+<!-- 1. PQ-gated release -->
+<section class="mt-8 border border-line bg-black/20">
+    <div class="border-b border-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-serif text-[22px] leading-[1.15]">1 · PQ-gated release</h2>
+        <span class="rounded-full bg-[rgba(255,255,255,0.08)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">SweeftVault.sol</span>
+    </div>
+    <div class="px-5 py-4 text-sm leading-[21px] text-muted">
+        <p>
+            <strong class="text-ink">Claim:</strong> Escrowed funds release only when the buyer’s ML-DSA-87
+            signature verifies on-chain via the QoreChain PQC precompile. A leaked classical key alone cannot move funds.
+        </p>
+        <dl class="mt-3 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
+            <dt class="text-muted">Code</dt>
+            <dd class="text-muted"><span class="hash">contracts/src/SweeftVault.sol:544</span> <span class="hash">release()</span> → <span class="hash">:_requirePqcSignature</span> (<span class="hash">pqcVerify</span> precompile <span class="hash">0x…0a01</span>); message <span class="hash">:_releaseMessage</span> (:895) binds vault, escrow, buyer, recipient, amount, nonce.</dd>
+            <dt class="text-muted">Replay guard</dt>
+            <dd class="text-muted">Per-escrow nonce consumed only after the signature verifies; a reused signature fails with <span class="hash">BadPqcSignature</span> / <span class="hash">NotReleaseEligible</span>.</dd>
+        </dl>
+        <div class="mt-4 rounded-xl border border-accent/30 bg-[rgba(255,255,255,0.04)] p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-accent">Live envelope — completed escrow release</span>
+                {% if example_release_tx %}<span class="text-[11px] text-muted">escrow #{{ example_release_escrow_id }}</span>{% endif %}
+            </div>
+            {% if example_release_tx %}
+            <p class="hash mt-2 break-all text-xs text-ink">{{ example_release_tx }}</p>
+            <div class="mt-3 flex flex-wrap gap-3 text-xs">
+                <a href="{% url 'blockchain:tx_proof' example_release_tx %}" class="text-accent underline underline-offset-4">Tx proof</a>
+                <a href="{{ network.explorer_url }}/tx/{{ example_release_tx }}" target="_blank" rel="noopener" class="text-accent underline underline-offset-4">Explorer</a>
+                <a href="/verify/?tx={{ example_release_tx }}" class="text-accent underline underline-offset-4">Verify live (ML-DSA-87 re-check)</a>
+            </div>
+            {% else %}
+            <p class="mt-2 text-xs text-muted">No completed escrow in the database yet. Run <span class="hash">tools/e2e_marketplace.py</span> to settle one, then this envelope populates.</p>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- 2. Carrier attestation -->
+<section class="mt-8 border border-line bg-black/20">
+    <div class="border-b border-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-serif text-[22px] leading-[1.15]">2 · Carrier attestation (v2 domain)</h2>
+        <span class="rounded-full bg-[rgba(255,255,255,0.08)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">sweeft-carrier-v2</span>
+    </div>
+    <div class="px-5 py-4 text-sm leading-[21px] text-muted">
+        <p>
+            <strong class="text-ink">Claim:</strong> Physical delivery is proven by the registered carrier’s
+            ML-DSA-87 signature over a domain-separated <span class="hash">sweeft-carrier-v2</span> payload — not by a seller’s word.
+        </p>
+        <dl class="mt-3 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
+            <dt class="text-muted">Code</dt>
+            <dd class="text-muted"><span class="hash">contracts/src/SweeftVault.sol:488</span> <span class="hash">attestCarrierEvidence()</span>; canonical builder <span class="hash">buildCarrierMessage()</span> (:769); domain <span class="hash">_carrierMessage()</span> (:842) binds chain, vault, carrier, provider, escrow, tracking hash, status, evidence, issued/expires, nonce.</dd>
+            <dt class="text-muted">Rules</dt>
+            <dd class="text-muted">Caller must be the escrow’s logistics partner and still registered (<span class="hash">isCarrier</span>); only <span class="hash">DELIVERED</span> counts as proof (latest-status rule); <span class="hash">expiresAt = issuedAt + MAX_ATTEST_AGE</span>.</dd>
+        </dl>
+        <div class="mt-4 rounded-xl border border-accent/30 bg-[rgba(255,255,255,0.04)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-accent">Live envelope — refusal proof + database count</div>
+            <p class="mt-2 text-xs leading-relaxed text-muted">
+                {{ carrier_attested_count }} carrier-attested escrow(s) indexed. Attack counter-proof (non-carrier attestation refused, status 0):
+            </p>
+            <p class="hash mt-2 break-all text-xs text-ink">{{ attack_tx }}</p>
+            <div class="mt-3 flex flex-wrap gap-3 text-xs">
+                <a href="{{ network.explorer_url }}/tx/{{ attack_tx }}" target="_blank" rel="noopener" class="text-accent underline underline-offset-4">Explorer (status 0)</a>
+                <a href="/drill/" class="text-accent underline underline-offset-4">Attack drill</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 3. Verifier threshold -->
+<section class="mt-8 border border-line bg-black/20">
+    <div class="border-b border-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-serif text-[22px] leading-[1.15]">3 · Verifier threshold (M-of-N)</h2>
+        <span class="rounded-full bg-[rgba(255,255,255,0.08)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">attestEvidence</span>
+    </div>
+    <div class="px-5 py-4 text-sm leading-[21px] text-muted">
+        <p>
+            <strong class="text-ink">Claim:</strong> One rogue verifier cannot alone mark an escrow attested
+            and block the buyer’s refund. Evidence flips <span class="hash">evidenceAttested</span> only once
+            distinct attestations reach the registry threshold.
+        </p>
+        <dl class="mt-3 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
+            <dt class="text-muted">Code</dt>
+            <dd class="text-muted"><span class="hash">contracts/src/SweeftVault.sol:436</span> <span class="hash">attestEvidence()</span> (registry <span class="hash">isVerifier</span> + pinned <span class="hash">keyVersion</span>, nonce <span class="hash">verifierNonce</span>); threshold read in <span class="hash">_verifierThreshold()</span> (:752, fail-closed); configured in <span class="hash">contracts/src/SweeftOracleRegistry.sol:56</span> <span class="hash">threshold</span> (testnet = 1, M-of-N ready).</dd>
+            <dt class="text-muted">Registry</dt>
+            <dd class="hash text-muted break-all">{{ registry_address|default:"(set SWEEFT_ORACLE_REGISTRY_ADDRESS)" }}</dd>
+            <dt class="text-muted">Vault</dt>
+            <dd class="hash text-muted break-all">{{ vault_address|default:"(set SWEEFT_VAULT_ADDRESS)" }}</dd>
+        </dl>
+        <div class="mt-4 rounded-xl border border-accent/30 bg-[rgba(255,255,255,0.04)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-accent">Live envelope — verify any attestEvidence tx</div>
+            <p class="mt-2 text-xs leading-relaxed text-muted">
+                The live verifier re-checks the verifier’s ML-DSA-87 signature, key-version pin,
+                registry membership and nonce for any <span class="hash">attestEvidence</span> transaction.
+            </p>
+            <div class="mt-3 flex flex-wrap gap-3 text-xs">
+                <a href="/verify/" class="text-accent underline underline-offset-4">Open /verify/</a>
+                <a href="/security/" class="text-accent underline underline-offset-4">Security gates</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 4. Signed seller quote -->
+<section class="mt-8 border border-line bg-black/20">
+    <div class="border-b border-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-serif text-[22px] leading-[1.15]">4 · Signed seller quote (discounted settlement)</h2>
+        <span class="rounded-full bg-[rgba(255,255,255,0.08)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">purchaseWithQuote</span>
+    </div>
+    <div class="px-5 py-4 text-sm leading-[21px] text-muted">
+        <p>
+            <strong class="text-ink">Claim:</strong> A seller agent can agree below asking without a second
+            price-update round-trip. The buyer settles at the seller-signed quoted price; the marketplace
+            enforces <span class="hash">quotePrice ≤ listing.price</span>, expiry and nonce on-chain.
+        </p>
+        <dl class="mt-3 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
+            <dt class="text-muted">Code</dt>
+            <dd class="text-muted"><span class="hash">contracts/src/SweeftMarketplace.sol:257</span> <span class="hash">purchaseWithQuote()</span>; <span class="hash">buildQuoteMessage()</span> (:239) over <span class="hash">sweeft-quote-v1</span> (listing, buyer, price, expiry, nonce); verified via <span class="hash">pqcVerify</span> against the seller’s chain-registered key.</dd>
+            <dt class="text-muted">Marketplace</dt>
+            <dd class="hash text-muted break-all">{{ marketplace_address|default:"(set SWEEFT_MARKETPLACE_ADDRESS)" }}</dd>
+            <dt class="text-muted">Live deal</dt>
+            <dd class="text-muted">Listing #2: asking 0.06 QOR → settled 0.05 QOR, quote nonce 0 (see <span class="hash">docs/deployments.md</span> v10).</dd>
+        </dl>
+        <div class="mt-4 rounded-xl border border-accent/30 bg-[rgba(255,255,255,0.04)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-accent">Live envelope — discounted settlement tx</div>
+            <p class="hash mt-2 break-all text-xs text-ink">{{ quote_tx }}</p>
+            <div class="mt-3 flex flex-wrap gap-3 text-xs">
+                <a href="{% url 'blockchain:tx_proof' quote_tx %}" class="text-accent underline underline-offset-4">Tx proof</a>
+                <a href="{{ network.explorer_url }}/tx/{{ quote_tx }}" target="_blank" rel="noopener" class="text-accent underline underline-offset-4">Explorer</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 5. Dispute randomness -->
+<section class="mt-8 border border-line bg-black/20">
+    <div class="border-b border-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-serif text-[22px] leading-[1.15]">5 · Dispute randomness (committed future-block seed)</h2>
+        <span class="rounded-full bg-[rgba(255,255,255,0.08)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">SweeftDisputeBoard.sol</span>
+    </div>
+    <div class="px-5 py-4 text-sm leading-[21px] text-muted">
+        <p>
+            <strong class="text-ink">Claim:</strong> The resolver panel is drawn from a seed committed at
+            dispute open — a future block’s hash, unknowable at commit time — so parties cannot grind the panel.
+        </p>
+        <dl class="mt-3 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
+            <dt class="text-muted">Code</dt>
+            <dd class="text-muted"><span class="hash">contracts/src/SweeftDisputeBoard.sol:354-357</span> <span class="hash">drawBlock = block.number + DRAW_BLOCK_DELAY</span> (16 blocks); <span class="hash">checkpointSeed()</span> (:368) / <span class="hash">checkpointAppealSeed()</span> (:380) checkpoint <span class="hash">blockhash(drawBlock)</span>; <span class="hash">selectPanel()</span> (:395) refuses before the draw block.</dd>
+            <dt class="text-muted">Board</dt>
+            <dd class="hash text-muted break-all">{{ board_address|default:"(set SWEEFT_DISPUTE_BOARD_ADDRESS)" }}</dd>
+            <dt class="text-muted">Database</dt>
+            <dd class="text-muted">{{ disputed_count }} disputed escrow(s) indexed (live panel draws re-checkable via <span class="hash">tools/reverify.py</span>).</dd>
+        </dl>
+        <div class="mt-4 rounded-xl border border-accent/30 bg-[rgba(255,255,255,0.04)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-accent">Live envelope — re-run the verifier</div>
+            <p class="mt-3 text-xs leading-relaxed text-muted">
+                <span class="hash">python tools/reverify.py</span> re-checks every recorded hash against Diana
+                on demand and prints the same summary. Run it yourself and compare.
+            </p>
+            <div class="mt-3 flex flex-wrap gap-3 text-xs">
+                <a href="/drill/" class="text-accent underline underline-offset-4">Attack drill</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 6. QCAI Stage 8 -->
+<section class="mt-8 border border-line bg-black/20">
+    <div class="border-b border-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-serif text-[22px] leading-[1.15]">6 · QCAI Stage 8 audit — 78/100, MEDIUM</h2>
+        <span class="rounded-full bg-[rgba(255,255,255,0.08)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">{{ qcai.score }} · {{ qcai.risk }}</span>
+    </div>
+    <div class="px-5 py-4 text-sm leading-[21px] text-muted">
+        <p>
+            <strong class="text-ink">Claim:</strong> The live v10 stack was audited by QCAI (Stage 8,
+            {{ qcai.date }}). Score <strong class="text-ink">{{ qcai.score }}</strong> with risk
+            <strong class="text-ink">{{ qcai.risk }}</strong> (improved from HIGH in Stage 7).
+            The report is in the repo; {{ qcai.false_positive_summary }}
+        </p>
+        <div class="mt-3 flex flex-wrap gap-3 text-xs">
+            <a href="{{ qcai.pdf_url }}" target="_blank" class="text-accent underline underline-offset-4">Open PDF (served from repo)</a>
+            <a href="{{ qcai.pdf_github }}" target="_blank" rel="noopener" class="text-accent underline underline-offset-4">GitHub PDF</a>
+            <span class="hash text-muted break-all">{{ qcai.pdf_name }}</span>
+            <span class="hash text-muted break-all">{{ qcai.pdf_path }}</span>
+        </div>
+        <div class="overflow-x-auto mt-4">
+            <table class="w-full text-[13px]">
+                <thead>
+                    <tr class="border-b border-line text-left uppercase tracking-wider text-muted text-[11px]">
+                        <th class="px-3 py-2">ID</th>
+                        <th class="px-3 py-2">Severity</th>
+                        <th class="px-3 py-2">Location</th>
+                        <th class="px-3 py-2">Disposition</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in qcai.findings %}
+                    <tr class="border-b border-line last:border-0">
+                        <td class="px-3 py-2">{{ f.id }}</td>
+                        <td class="px-3 py-2">{{ f.severity }}</td>
+                        <td class="px-3 py-2"><span class="hash">{{ f.location }}</span></td>
+                        <td class="px-3 py-2">{{ f.disposition }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-3 text-xs leading-relaxed text-muted">
+            Full mapping in <span class="hash">docs/AUDIT.md</span> (Stage 8). The v10 quote surface
+            (<span class="hash">purchaseWithQuote</span> / <span class="hash">buildQuoteMessage</span> / <span class="hash">quoteNonce</span>)
+            introduced no new finding class; 9/9 <span class="hash">SweeftMarketplaceQuotes</span> Foundry tests pass.
+        </p>
+    </div>
+</section>
+
+<!-- 7. Seeded activity -->
+<section class="mt-8 border border-line bg-black/20">
+    <div class="border-b border-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-serif text-[22px] leading-[1.15]">7 · Seeded activity label</h2>
+        <span class="rounded-full bg-[rgba(255,255,255,0.08)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">honest labeling</span>
+    </div>
+    <div class="px-5 py-4 text-sm leading-[21px] text-muted">
+        <p>
+            <strong class="text-ink">Label:</strong> All marketplace and escrow activity indexed on this demo is
+            <strong class="text-ink">seeded demo wallets, not organic users</strong>. The seed script
+            (<span class="hash">tools/seed_marketplace_100.py</span>) builds multi-actor testnet activity from
+            deterministic wallet indices (sellers, buyers, resolvers, carrier, verifier) so judges can replay
+            full lifecycles — listings, purchases, attestations, releases, one dispute, a DAO vote — on Diana.
+        </p>
+        <dl class="mt-3 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
+            <dt class="text-muted">What “seeded demo” means</dt>
+            <dd class="text-muted">Deterministic testnet wallets derived from the deployer mnemonic; funds are testnet QOR with no value; every transaction is a real on-chain record, but the participants are simulated, not displaced users.</dd>
+            <dt class="text-muted">Where it’s labeled</dt>
+            <dd class="text-muted">This hub (§7), the marketplace header pill (“Seeded demo — multi-actor testnet activity”), and the seed script header.</dd>
+        </dl>
+    </div>
+</section>
+
+<div class="mt-8 rounded-xl border border-accent/30 bg-[rgba(255,255,255,0.04)] p-5 text-xs leading-relaxed text-muted">
+    <div class="font-semibold text-ink mb-2">Verify it yourself</div>
+    <p>
+        Run <span class="hash">python tools/reverify.py</span> to re-check every recorded hash against Diana,
+        or open any envelope above: <a href="/verify/" class="text-accent underline underline-offset-4">/verify/</a>,
+        <a href="/proof/tx/{{ quote_tx }}/" class="text-accent underline underline-offset-4">tx proof</a>,
+        <a href="/drill/" class="text-accent underline underline-offset-4">attack drill</a>.
+        Full log and method in <span class="hash">docs/proofs/</span> and <span class="hash">docs/deployments.md</span>.
+    </p>
+</div>
+{% endblock %}

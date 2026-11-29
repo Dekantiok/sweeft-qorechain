@@ -11,4 +11,6 @@ urlpatterns = [
     path("proof/escrow/<int:escrow_id>/", views_proof.escrow_proof, name="escrow_proof"),
     path("security/", views_proof.security_page, name="security"),
     path("drill/", views_proof.drill_page, name="drill"),
+    path("proof/audit/stage-8.pdf", views_proof.audit_stage8_pdf, name="audit_stage8_pdf"),
+    path("proof/", views_proof.proof_index, name="proof_index"),
 ]
