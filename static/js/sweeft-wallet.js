@@ -360,32 +360,16 @@
     // Transactions (EVM actions) — uses the selected EIP-6963 provider
     // ------------------------------------------------------------------
 
-    async function switchToDiana(provider) {
-        try {
-            await provider.request({
-                method: "wallet_switchEthereumChain",
-                params: [{ chainId: DIANA.chainId }],
-            });
-        } catch (err) {
-            if (err && (err.code === 4902 || /Unrecognized chain|not added/i.test(err.message || ""))) {
-                await provider.request({
-                    method: "wallet_addEthereumChain",
-                    params: [
-                        {
-                            chainId: DIANA.chainId,
-                            chainName: DIANA.chainName,
-                            nativeCurrency: DIANA.nativeCurrency,
-                            rpcUrls: DIANA.rpcUrls,
-                            blockExplorerUrls: DIANA.blockExplorerUrls,
-                        },
-                    ],
-                });
-            } else {
-                throw err;
-            }
-        }
+function requireNativeSigner() {
+    const native = qorexNative();
+    if (!native) {
+        throw new Error("QoreX native wallet not detected — install the QoreX extension, then reload.");
     }
-
+    if (typeof native.signAndBroadcast !== "function") {
+        throw new Error("This QoreX build does not expose signAndBroadcast — update QoreX to use native submissions.");
+    }
+    return native;
+}
 
 async function sendNativeBySpec(to, fn, args, opts = {}) {
         const native = requireNativeSigner();
