@@ -175,7 +175,7 @@
     }
     var heroConnect = document.getElementById("hero-connect");
     if (heroConnect && window.SweeftWallet) {
-        heroConnect.addEventListener("click", function () { SweeftWallet.openModal(); });
+        heroConnect.addEventListener("click", function () { SweeftWallet.connectQorex(); });
     }
     // Same sync as the AI section: nav account menu is the ground truth.
     var navConnected = !!document.getElementById("account-menu-button");
