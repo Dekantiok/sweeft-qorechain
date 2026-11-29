@@ -61,10 +61,9 @@ way money moves.**
 ### QoreX says the network does not match
 
 QoreX only signs for the network it is **set to**, and it never switches
-itself. On the mobile app: **Settings → "Use testnet (developers)"**. The
-Chrome extension follows the network it is set to — if your extension has no
-testnet toggle, use the mobile app (or the Firefox build, which is one release
-ahead: 0.3.9 vs 0.3.8 on Chrome) for testnet signing.
+itself. In the Chrome extension too: **Settings → tap the version number
+7 times** to enter developer mode, then the testnet (Diana) button appears.
+On the mobile app: **Settings → "Use testnet (developers)"**.
 
 ## 4. EVM windows (why transactions get refused)
 
