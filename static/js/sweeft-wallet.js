@@ -65,7 +65,7 @@
         if (/does not match the active network/i.test(errorMessage || "")) {
             return (
                 "Your QoreX wallet is on a different network (likely mainnet / Vladi). " +
-                "Open the QoreX app, switch the network selector to Testnet (Diana), " +
+                "Open the QoreX app, switch the network selector to Testnet (Diana) (extension: Settings → tap version 7 times for developer mode), " +
                 "then press Connect again."
             );
         }
@@ -257,7 +257,7 @@
                     `<span style="color:#fda4af">QoreX cannot select Diana automatically: ${enableErr.message || enableErr}</span>` +
                     "<br><br><span style='color:#e2e8f0'>Do this now:</span>" +
                     "<br>1. Click the QoreX extension icon in Chrome" +
-                    "<br>2. Open the network selector and choose <b>Testnet (Diana)</b>" +
+                    "<br>2. Open the network selector and choose <b>Testnet (Diana)</b> (Settings → tap version 7 times for developer mode)" +
                     "<br>3. If Diana is missing: QoreX → Settings → Networks → enable Testnet" +
                     "<br>4. Unlock the wallet, then press Connect again." +
                     "<br><br><span style='color:#64748b'>Phone? Use “Scan with phone” above instead — it runs in your phone browser.</span>"
