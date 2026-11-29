@@ -1,8 +1,15 @@
 """Event indexer - the chain is the source of truth; PostgreSQL is a cache.
 
-Reads contract events in chunks (public RPC caps eth_getLogs at 10k blocks),
-records each log exactly once (unique tx_hash + log_index), and projects the
-state into Django models via :mod:`apps.blockchain.services.projections`.
+Primary path: native-lane (Cosmos ``MsgCrossVMCall``) ingestion via
+:mod:`apps.blockchain.services.native_sync` — native txs emit no EVM logs,
+so ``eth_getLogs`` can never see them. The EVM ``eth_getLogs`` path
+(:func:`sync_contract`) is kept as *legacy backfill only* for historical
+EVM-lane txs and for the contracts the native scan does not yet cover
+(OracleRegistry, DAO/DAO2, DisputeBoard).
+
+Records each event exactly once (unique tx_hash + log_index) and projects
+the state into Django models via
+:mod:`apps.blockchain.services.projections`.
 
 This module owns fetching/cursor state only; event->row handlers live in
 ``projections``. Names re-exported here (``_contract``, ``_participant_for``,
@@ -39,6 +46,12 @@ CONTRACTS = ACTIVE_CONTRACTS  # default sync set (back-compat alias)
 
 # Blocks to stay behind the tip when indexing (public RPC replica lag).
 HEAD_LAG_BLOCKS = 8
+
+# Contracts whose live activity is indexed natively first (Cosmos lane), so
+# the journal never blocks on eth_getLogs. Must mirror
+# native_sync.NATIVE_CONTRACTS — the native scan itself is a single
+# Cosmos-block scan filtered by target contract, not per-contract syncs.
+NATIVE_FIRST_CONTRACTS = ["SweeftMarketplace", "SweeftVault"]
 
 EVENTS = {
     "SweeftMarketplace": ["ListingCreated", "ListingPurchased", "ListingCancelled", "ListingPriceUpdated"],
@@ -164,14 +177,50 @@ def sync_contract(name: str, *, max_blocks: int | None = None) -> int:
     return handled
 
 
-def sync_all(*, max_blocks: int | None = None, max_rounds: int = 15, include_legacy: bool = False) -> dict:
+def sync_all_native(*, max_blocks: int | None = None) -> dict:
+    """Native-lane-only sync (Cosmos ``MsgCrossVMCall`` -> projections).
+
+    Runs :func:`apps.blockchain.services.native_sync.sync_native_calls`
+    exactly once: it scans Cosmos blocks after the ``NativeCalls`` cursor
+    and synthesizes projection events for every contract in
+    ``native_sync.NATIVE_CONTRACTS`` (SweeftMarketplace + SweeftVault) in
+    that single pass — there is no per-contract native entry point, and no
+    other contract is indexed here. Never touches ``eth_getLogs``. Returns
+    ``{"NativeCalls": n}``; on failure (contracts undeployed, REST
+    unreachable) returns 0 so callers / boot never block on the native lane.
+    """
+    try:
+        return {"NativeCalls": sync_native_calls(max_blocks=max_blocks)}
+    except Exception:
+        logger.exception("native sync failed (REST unavailable?)")
+        return {"NativeCalls": 0}
+
+
+def sync_all(
+    *,
+    max_blocks: int | None = None,
+    max_rounds: int = 15,
+    include_legacy: bool = False,
+    run_native_first: bool = True,
+) -> dict:
     """Catch up every contract, looping until no cursor advances further.
+
+    With ``run_native_first`` (default) the native lane is synced first via
+    :func:`sync_all_native` (Marketplace + Vault), so the journal never
+    blocks on ``eth_getLogs`` for live activity; the EVM pass below is then
+    legacy backfill only — EVM-lane history plus the contracts native
+    coverage does not reach (OracleRegistry, DAO/DAO2, DisputeBoard). Pass
+    ``run_native_first=False`` for EVM-only backfill.
 
     A single pass caps at ``max_blocks`` per contract (the public RPC limits
     eth_getLogs); the loop lets one call catch up across the full history.
     """
+    results: dict = {}
+    if run_native_first:
+        results.update(sync_all_native(max_blocks=max_blocks))
+    logger.info("EVM eth_getLogs path is legacy backfill only; native lane is primary (see sync_all_native)")
     names = list(CONTRACTS) + (list(LEGACY_CONTRACTS) if include_legacy else [])
-    results = {name: 0 for name in names}
+    results.update({name: 0 for name in names})
     for _ in range(max_rounds):
         before = {c.contract_name: c.last_processed_block for c in IndexerCursor.objects.all()}
         for name in names:

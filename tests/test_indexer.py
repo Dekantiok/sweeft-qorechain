@@ -49,7 +49,31 @@ class SyncAllResilienceTests(TestCase):
                 raise RuntimeError("429 Too Many Requests")
             return 2
 
-        with mock.patch.object(indexer, "sync_contract", side_effect=flaky):
+        with (
+            mock.patch.object(indexer, "sync_native_calls", return_value=5) as native,
+            mock.patch.object(indexer, "sync_contract", side_effect=flaky),
+        ):
             results = indexer.sync_all(max_rounds=1)
+        # Native lane runs first, then the EVM legacy pass continues despite
+        # the one contract's failure.
+        native.assert_called_once()
+        self.assertEqual(results["NativeCalls"], 5)
         self.assertEqual(results["SweeftVault"], 0)
         self.assertEqual(results["SweeftMarketplace"], 2)
+
+    def test_sync_all_native_only_touches_native_lane(self):
+        with mock.patch.object(indexer, "sync_native_calls", return_value=3) as native:
+            results = indexer.sync_all_native(max_blocks=10)
+        native.assert_called_once_with(max_blocks=10)
+        self.assertEqual(results, {"NativeCalls": 3})
+
+    def test_sync_all_native_failure_returns_zero(self):
+        with mock.patch.object(indexer, "sync_native_calls", side_effect=RuntimeError("REST down")):
+            self.assertEqual(indexer.sync_all_native(), {"NativeCalls": 0})
+
+    def test_sync_all_can_skip_native_first(self):
+        with mock.patch.object(indexer, "sync_native_calls") as native:
+            with mock.patch.object(indexer, "sync_contract", return_value=0):
+                results = indexer.sync_all(max_rounds=1, run_native_first=False)
+        native.assert_not_called()
+        self.assertNotIn("NativeCalls", results)
