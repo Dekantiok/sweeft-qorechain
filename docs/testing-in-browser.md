@@ -45,15 +45,18 @@ official QoreX documentation, the capability split is:
 
 | Wallet | Can | Cannot (yet) |
 |---|---|---|
-| **QoreX (native)** | Post-quantum login and the ML-DSA-87 release signature | — |
-| **QoreX (EVM lane)** | Show your address and network | Sign or send EVM transactions — official QoreX limitation |
-| **MetaMask / any EVM wallet** | Buy, raise disputes, join boards, vote, claim, stake | The PQ release signature |
+| **QoreX (native)** | Everything: PQ login, ML-DSA-87 signatures, and every on-chain action (buy, list, create escrow, disputes, stake, claim, DAO) via `signAndBroadcast` | — |
+| **QoreX (EVM lane)** | Show your address and network | Sign or send EVM transactions — official QoreX limitation (irrelevant now: nothing uses it) |
+| **MetaMask / any EVM wallet** | — (no longer needed in the UI) | PQ signatures; no longer called for any action |
 
-EVM transaction **submission** (`sendTx`) still resolves whichever
-EIP-1193 signer the browser offers (including MetaMask when installed),
-because QoreX's EVM lane cannot send. The connect flow itself no longer
-lists or requires MetaMask: **QoreX signs logins and releases; that is the
-only way money moves.**
+**QoreX native signs everything now.** Every on-chain action calls
+`SweeftWallet.sendNativeBySpec`, which prepares a server-side
+`MsgCrossVMCall` and hands it to `window.qorex.native.signAndBroadcast`.
+The EVM `sendTx` helper is retained only as a QoreX-less fallback and no
+template calls it; `sendNativeBySpec` otherwise throws a clear error
+("QoreX native wallet not detected"). MetaMask is no longer needed in the
+UI: **QoreX signs logins, releases, and all transactions; that is the only
+way money moves.**
 
 ### QoreX says the network does not match
 
@@ -61,8 +64,7 @@ QoreX only signs for the network it is **set to**, and it never switches
 itself. On the mobile app: **Settings → "Use testnet (developers)"**. The
 Chrome extension follows the network it is set to — if your extension has no
 testnet toggle, use the mobile app (or the Firefox build, which is one release
-ahead: 0.3.9 vs 0.3.8 on Chrome) for testnet signing, and MetaMask for the
-EVM actions.
+ahead: 0.3.9 vs 0.3.8 on Chrome) for testnet signing.
 
 ## 4. EVM windows (why transactions get refused)
 
@@ -107,11 +109,11 @@ at https://dashboard.qorechain.io/faucet).
 5. **Dashboard** — `/dashboard/` shows everything projected from chain events;
    *Refresh from chain* pulls the latest blocks.
 
-## 6. Native submissions (opt-in, QoreX lane)
+## 6. Native submissions (the default — every page uses this)
 
-Buy/listing templates keep using the EVM `sendTx` flow. Native-lane
-submission is available as an opt-in helper for flows that want to skip the
-EVM window entirely — no page calls it yet:
+Every on-chain action (create listing, purchase, create escrow, deliver /
+confirm / withdraw, raise dispute, stake / unstake / withdraw, vote, claim,
+DAO withdraw) now goes through the native lane:
 
 ```js
 const hash = await SweeftWallet.sendNativeBySpec(
@@ -119,6 +121,12 @@ const hash = await SweeftWallet.sendNativeBySpec(
   { contract: "SweeftMarketplace", valueQor: "1.5", memo: "buy" }
 );
 ```
+
+`bytes32` values (`metadataHash`, …) are passed as `"0x…"` 64-hex strings;
+the prepare endpoint (`_coerce_args` in `apps/participants/wallet.py`)
+already coerces them to 32-byte values and ABI-encodes. The old
+`sendTx` helper (EVM lane) is untouched and kept only as a QoreX-less
+fallback — no template calls it.
 
 `sendNativeBySpec(to, fn, args, opts)` POSTs to
 `POST /api/wallet/native/prepare/` (`{to_evm, fn_name, contract_name, args,
@@ -142,7 +150,7 @@ fails, `gas_limit` falls back to 1,000,000 and `gas_estimated: false` is set.
 
 | Symptom | Fix |
 |---|---|
-| “does not admit this transaction” | Open an EVM window (§4) — it expired or the value cap is hit |
-| “No EVM wallet found” | Install MetaMask/QoreX; reload the page |
+| “does not admit this transaction” | Open an EVM window (§4) — it expired or the value cap is hit (relayer/tool paths only; native-lane pages skip EVM windows) |
+| “QoreX native wallet not detected” | Install/enable QoreX and reload — native signing is now the only submission path; MetaMask cannot substitute |
 | Transactions land but pages look stale | Press *Refresh from chain* — the indexer runs ~8 blocks behind the tip |
 | Faucet says wait | Once per 24h per address; transfer QOR from the buyer account instead |

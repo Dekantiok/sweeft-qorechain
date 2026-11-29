@@ -471,9 +471,11 @@
     }
 
     // ------------------------------------------------------------------
-    // Transactions (native lane, opt-in) — server-prepared MsgCrossVMCall
-    // signed + broadcast by QoreX's native lane. Additive: EVM sendTx above
-    // is unchanged and remains the default for buy/listing flows.
+    // Transactions (native lane) — server-prepared MsgCrossVMCall signed +
+    // broadcast by QoreX's native lane. This is the DEFAULT path for every
+    // on-chain action (marketplace, escrow, disputes, DAO). EVM sendTx above
+    // is kept only as a QoreX-less fallback and is no longer called by any
+    // template; without QoreX native signing, sendNativeBySpec throws.
     //
     // The server (POST /api/wallet/native/prepare/) ABI-encodes the call,
     // wraps it in a MsgCrossVMCall for the *session* wallet, and simulates

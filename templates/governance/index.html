@@ -50,14 +50,16 @@
 </div>
 
 <script nonce="{{ csp_nonce }}">
-const DAO = "{{ dao_address }}";
+const DAO = "{{ dao_address }}"; // native lane: server ABI-encodes withdrawVoteStake(uint256)
 
 document.querySelectorAll(".withdraw-vote-stake").forEach((button) => {
     button.addEventListener("click", async () => {
         const proposalId = parseInt(button.dataset.proposal, 10);
-        const data = "0xa7992551" + proposalId.toString(16).padStart(64, "0");
         try {
-            const hash = await window.SweeftWallet.sendTx({ to: DAO, data });
+            const hash = await window.SweeftWallet.sendNativeBySpec(
+                DAO, "withdrawVoteStake", [proposalId],
+                { contract: "SweeftDAO2", memo: "withdrawVoteStake" }
+            );
             alert("Vote stake withdrawn.\n" + hash);
             setTimeout(() => location.reload(), 5000);
         } catch (err) {

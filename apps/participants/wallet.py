@@ -423,8 +423,9 @@ def logout(request):
 # Server-prepared, client-signed pattern: the browser (QoreX) owns the keys,
 # so the server only *prepares* a ``MsgCrossVMCall`` for the connected
 # wallet's account; ``window.qorex.native.signAndBroadcast`` signs and
-# broadcasts it. The EVM ``sendTx`` flow is untouched — this is additive and
-# opt-in (see ``SweeftWallet.sendNativeBySpec`` in static/js/sweeft-wallet.js).
+# broadcasts it. This is the default path for every browser on-chain action;
+# the EVM ``sendTx`` helper is retained only as a QoreX-less fallback
+# (see ``SweeftWallet.sendNativeBySpec`` in static/js/sweeft-wallet.js).
 # ---------------------------------------------------------------------------
 
 #: Conservative gas limit when chain simulation is unavailable (see

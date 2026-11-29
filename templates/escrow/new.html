@@ -56,24 +56,27 @@
 </div>
 
 <script nonce="{{ csp_nonce }}">
-const VAULT = "{{ vault_address }}";
-const CREATE_SELECTOR = "55a147f4"; // createEscrow(address,address,uint64,uint256)
+const VAULT = "{{ vault_address }}"; // native lane: server ABI-encodes createEscrow(address,address,uint64,uint256)
 
-function pad32(hexValue) {
-    return hexValue.replace(/^0x/, "").padStart(64, "0");
+/** Parse a decimal QOR string into 18-decimal wei, exactly (no float math). */
+function qorToWei(text) {
+    const clean = String(text).trim();
+    if (!/^\d+(\.\d{0,18})?$/.test(clean)) throw new Error("Enter the amount as a decimal number, e.g. 0.1");
+    const [whole, fraction = ""] = clean.split(".");
+    return BigInt(whole) * 10n ** 18n + BigInt((fraction + "0".repeat(18)).slice(0, 18));
 }
 
 document.getElementById("create-escrow")?.addEventListener("click", async () => {
     const status = document.getElementById("create-status");
-    const seller = document.getElementById("f-seller").value.trim();
+    const sellerInput = document.getElementById("f-seller").value.trim();
     const amountStr = document.getElementById("f-amount").value.trim();
     const days = parseInt(document.getElementById("f-days").value, 10);
 
     // Accept qor1… (native) or 0x… (EVM) — convert qor1 to hex for the contract.
-    let sellerHex = seller;
-    if (/^qor1[0-9a-z]{30,60}$/.test(seller)) {
+    let sellerHex = sellerInput;
+    if (/^qor1[0-9a-z]{30,60}$/.test(sellerInput)) {
         try {
-            const r = await fetch("/api/wallet/convert/", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ address: seller }) }).then((x) => x.json());
+            const r = await fetch("/api/wallet/convert/", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ address: sellerInput }) }).then((x) => x.json());
             if (r.error) throw new Error(r.error);
             sellerHex = r.evm;
         } catch (e) {
@@ -87,8 +90,14 @@ document.getElementById("create-escrow")?.addEventListener("click", async () => 
         return;
     }
     const seller = "0x" + sellerHex.toLowerCase();
-    const amount = Number(amountStr);
-    if (!(amount > 0)) {
+    let amountWei;
+    try {
+        amountWei = qorToWei(amountStr);
+    } catch (e) {
+        status.textContent = e.message;
+        return;
+    }
+    if (amountWei <= 0n) {
         status.textContent = "Amount must be greater than 0 QOR.";
         return;
     }
@@ -115,20 +124,18 @@ document.getElementById("create-escrow")?.addEventListener("click", async () => 
         const next = await (await fetch("/api/escrow/next-id/")).json();
         const escrowId = next.next_escrow_id;
 
-        const data = "0x" + CREATE_SELECTOR
-            + pad32(mine)            // buyer (connected wallet)
-            + pad32(seller)          // seller
-            + pad32(deadline.toString(16))
-            + pad32(BigInt(Math.round(amount * 1e18)).toString(16));
-
         status.textContent = "Confirm in your wallet…";
-        const hash = await window.SweeftWallet.sendTx({ to: VAULT, data, value: BigInt(Math.round(amount * 1e18)) });
+        const hash = await window.SweeftWallet.sendNativeBySpec(
+            VAULT, "createEscrow",
+            [mine, seller, deadline, amountWei.toString()],
+            { contract: "SweeftVault", valueQor: amountStr, memo: "createEscrow" }
+        );
         status.textContent = "Created: " + hash + ": opening escrow #" + escrowId + " (indexing may take a minute)…";
         setTimeout(() => { location.href = "/escrow/" + escrowId + "/"; }, 4000);
     } catch (err) {
         status.textContent = "";
         alert("Create escrow failed: " + (err.message || err) +
-              "\n\nYour wallet needs a registered, proven post-quantum key and an open EVM window.");
+              "\n\nYour wallet needs a registered, proven post-quantum key and the QoreX extension (native signAndBroadcast).");
     }
 });
 </script>

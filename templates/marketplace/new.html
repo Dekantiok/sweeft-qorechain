@@ -70,16 +70,15 @@
     <div class="mt-4 rounded-xl border border-line bg-black/60 p-4 text-xs leading-relaxed text-muted">
         <strong class="text-muted">How it works:</strong> your description is stored as JSON and its
         SHA-256 is written into the listing on QoreChain. Buyers can re-hash the file and verify it matches -
-        nobody can silently change your terms. Creating a listing needs an open EVM window and a little QOR for gas
-        (QoreX: “EVM access window”).
+        nobody can silently change your terms. Creating a listing is signed natively by QoreX
+        (ML-DSA-87 via <span class="hash">signAndBroadcast</span>) and needs a little QOR for gas —
+        no EVM window, no MetaMask.
     </div>
 </div>
 
 <script nonce="{{ csp_nonce }}">
 const MARKETPLACE = "{{ marketplace_address }}";
 const WALLET = "{{ wallet_account|escapejs }}";
-const CREATE_LISTING_SELECTOR = "0a4b8e27"; // createListing(uint256,uint64,string,bytes32)
-const CREATE_LOGISTICS_SELECTOR = "7237a326"; // createListingWithLogistics(uint256,uint64,string,bytes32,address,uint256)
 const publishButton = document.getElementById("publish-button");
 const publishStatus = document.getElementById("publish-status");
 
@@ -88,40 +87,12 @@ document.getElementById("f-delivery")?.addEventListener("change", (e) => {
     document.getElementById("logistics-fields").classList.toggle("hidden", e.target.value !== "physical");
 });
 
-function pad32(hexValue) {
-    return hexValue.replace(/^0x/, "").padStart(64, "0");
-}
-
-function utf8Hex(value) {
-    const bytes = new TextEncoder().encode(value);
-    return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /** Parse a decimal QOR string into 18-decimal wei, exactly (no float math). */
 function qorToWei(text) {
     const clean = String(text).trim();
     if (!/^\d+(\.\d{0,18})?$/.test(clean)) throw new Error("Enter the price as a decimal number, e.g. 0.1");
     const [whole, fraction = ""] = clean.split(".");
     return BigInt(whole) * 10n ** 18n + BigInt((fraction + "0".repeat(18)).slice(0, 18));
-}
-
-/** ABI-encode createListingWithLogistics(uint256,uint64,string,bytes32,address,uint256). */
-function encodeCreateListingWithLogistics(priceWei, quantity, uri, hashHex, partner, feeWei) {
-    const uriHex = utf8Hex(uri);
-    const uriPadded = uriHex.padEnd(Math.ceil(uriHex.length / 64) * 64, "0");
-    const uriLength = (uriHex.length / 2).toString(16);
-    const partnerHex = (partner || "0x0000000000000000000000000000000000000000").replace("0x", "").padStart(64, "0");
-    return (
-        "0x" + CREATE_LOGISTICS_SELECTOR +
-        pad32(priceWei.toString(16)) +
-        pad32(BigInt(quantity).toString(16)) +
-        pad32("c0") + // head: 6 words before tail? offset = 6*32 = 192 = 0xc0
-        pad32(hashHex) +
-        pad32(partnerHex) +
-        pad32(feeWei.toString(16)) +
-        pad32(uriLength) +
-        uriPadded
-    );
 }
 
 publishButton?.addEventListener("click", async () => {
@@ -150,19 +121,27 @@ publishButton?.addEventListener("click", async () => {
         if (meta.error) throw new Error(meta.error);
 
         const priceWei = qorToWei(priceText);
-        let data;
+        // Native lane: the server ABI-encodes; QoreX signs via signAndBroadcast.
+        // No EVM window and no MetaMask needed — QoreX native is the only signer.
+        publishStatus.textContent = "Confirm the transaction in your wallet…";
+        let txHash;
         if (delivery === "physical") {
             const feeWei = qorToWei(logisticsFeeText);
             if (feeWei > priceWei) throw new Error("Logistics fee cannot exceed the price.");
             // Demo Carrier settlement wallet (index 6 of the testnet mnemonic)
             const partner = "{{ demo_carrier_address }}";
-            data = encodeCreateListingWithLogistics(priceWei, quantity, meta.uri, meta.hash, partner, feeWei);
+            txHash = await window.SweeftWallet.sendNativeBySpec(
+                MARKETPLACE, "createListingWithLogistics",
+                [priceWei.toString(), quantity, meta.uri, meta.hash, partner, feeWei.toString()],
+                { contract: "SweeftMarketplace", memo: "createListingWithLogistics" }
+            );
         } else {
-            data = encodeCreateListing(priceWei, quantity, meta.uri, meta.hash);
+            txHash = await window.SweeftWallet.sendNativeBySpec(
+                MARKETPLACE, "createListing",
+                [priceWei.toString(), quantity, meta.uri, meta.hash],
+                { contract: "SweeftMarketplace", memo: "createListing" }
+            );
         }
-
-        publishStatus.textContent = "Confirm the transaction in your wallet…";
-        const txHash = await window.SweeftWallet.sendTx({ to: MARKETPLACE, data });
         publishStatus.textContent = "Published: syncing from chain…";
         console.log("createListing tx", txHash);
 
@@ -176,8 +155,9 @@ publishButton?.addEventListener("click", async () => {
             "Publishing failed: " + (err.message || err) +
             "\n\nChecklist:\n" +
             "• Wallet connected (nav shows your address)\n" +
-            "• Enough QOR for gas\n" +
-            "• An open EVM window (QoreX: “EVM access window”)"
+            "• QoreX extension installed (native signAndBroadcast is now the only signer;\n" +
+            "  MetaMask / EVM wallets are not used by this page)\n" +
+            "• Enough QOR for gas"
         );
     }
 });

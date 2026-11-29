@@ -384,7 +384,10 @@ document.getElementById("withdraw-button")?.addEventListener("click", async () =
     const status = document.getElementById("withdraw-status");
     try {
         status.textContent = "Confirm in your wallet…";
-        const hash = await window.SweeftWallet.sendTx({ to: VAULT_ADDRESS, data: "0x717f6dfb" }); // withdrawCredits()
+        const hash = await window.SweeftWallet.sendNativeBySpec(
+            VAULT_ADDRESS, "withdrawCredits", [],
+            { contract: "SweeftVault", memo: "withdrawCredits" }
+        );
         status.textContent = "Withdrawn: " + hash;
         setTimeout(() => location.reload(), 5000);
     } catch (err) {
@@ -440,15 +443,25 @@ const disputeStatus = document.getElementById("dispute-status");
 const BOARD = "{{ dispute_board_address }}";
 
 // --- Order actions: seller marks delivered, buyer confirms receipt ---
-const VAULT_ADDRESS = "{{ vault_address }}";
-const DELIVER_SELECTOR = "eb826a5f"; // markDelivered(uint256)
-const CONFIRM_SELECTOR = "843cba13"; // confirmReceipt(uint256)
+const VAULT_ADDRESS = "{{ vault_address }}"; // native lane: server ABI-encodes vault calls
 
-async function simpleVaultAction(selector, label, statusEl) {
+/** Exact wei (BigInt) → QOR decimal string; rounds up to whole uqor so
+ *  minimum bonds (checked with >= on-chain) stay satisfied. */
+function weiToQor(wei) {
+    if (wei <= 0n) return "0";
+    const uqor = (wei + 1000000000000n - 1n) / 1000000000000n;
+    const whole = uqor / 1000000n;
+    const frac = (uqor % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+    return frac ? `${whole}.${frac}` : `${whole}`;
+}
+
+async function simpleVaultAction(fn, label, statusEl) {
     try {
-        const data = "0x" + selector + ESCROW_ID.toString(16).padStart(64, "0");
         statusEl.textContent = "Confirm in your wallet…";
-        const txHash = await window.SweeftWallet.sendTx({ to: VAULT_ADDRESS, data });
+        const txHash = await window.SweeftWallet.sendNativeBySpec(
+            VAULT_ADDRESS, fn, [ESCROW_ID],
+            { contract: "SweeftVault", memo: fn }
+        );
         statusEl.textContent = label + ": tx " + txHash;
         setTimeout(async () => {
             await fetch("/api/indexer/sync/", { method: "POST" });
@@ -457,17 +470,17 @@ async function simpleVaultAction(selector, label, statusEl) {
     } catch (err) {
         statusEl.textContent = "";
         alert(label + " failed: " + (err.message || err) +
-              "\n\nOnly the correct party can call this, and the account needs an open EVM window.");
+              "\n\nOnly the correct party can call this (QoreX native signAndBroadcast).");
     }
 }
 
 document.getElementById("deliver-button")?.addEventListener("click", (e) => {
     e.preventDefault();
-    simpleVaultAction(DELIVER_SELECTOR, "Delivered", document.getElementById("deliver-status") || disputeStatus);
+    simpleVaultAction("markDelivered", "Delivered", document.getElementById("deliver-status") || disputeStatus);
 });
 
 document.getElementById("confirm-button")?.addEventListener("click", () => {
-    simpleVaultAction(CONFIRM_SELECTOR, "Receipt confirmed", disputeStatus);
+    simpleVaultAction("confirmReceipt", "Receipt confirmed", disputeStatus);
 });
 
 // --- Evidence submission (buyer or seller) ---
@@ -566,19 +579,21 @@ document.getElementById("carrier-attest")?.addEventListener("click", async () =>
 
 disputeButton?.addEventListener("click", async () => {
     try {
-        // openDispute(uint256 escrowId): selector 0x27d00fb0. The raiser bond
-        // is 1% of escrow value with a 0.1 QOR floor (computed server-side).
-        const data = "0x27d00fb0" + ESCROW_ID.toString(16).padStart(64, "0");
+        // openDispute(uint256 escrowId), natively. The raiser bond is 1% of
+        // escrow value with a 0.1 QOR floor (computed server-side); valueQor
+        // rounds up to whole uqor so the >= bond check still passes.
         disputeStatus.textContent = "Confirm in your wallet…";
-        const txHash = await window.SweeftWallet.sendTx({ to: BOARD, data, value: BigInt({{ dispute_bond_wei }}) });
+        const txHash = await window.SweeftWallet.sendNativeBySpec(
+            BOARD, "openDispute", [ESCROW_ID],
+            { contract: "SweeftDisputeBoard", valueQor: weiToQor(BigInt({{ dispute_bond_wei }})), memo: "openDispute" }
+        );
         disputeStatus.textContent = "Dispute opened: a staked panel can now be drawn.";
         console.log("dispute tx", txHash);
         setTimeout(() => location.reload(), 6000);
     } catch (err) {
         disputeStatus.textContent = "";
         alert("Dispute failed: " + (err.message || err) +
-              "\n\nOnly the buyer or seller can raise a dispute, and only while the escrow is funded. " +
-              "The account also needs an open EVM window.");
+              "\n\nOnly the buyer or seller can raise a dispute, and only while the escrow is funded.");
     }
 });
 </script>

@@ -72,7 +72,7 @@
         <div class="rounded-xl border border-line bg-black/60 p-5 text-xs text-muted leading-relaxed">
             <div class="font-semibold text-muted mb-2">How buying works</div>
             <ol class="list-decimal list-inside space-y-1">
-                <li>Open a scoped EVM window in QoreX</li>
+                <li>Purchase natively: QoreX signs via signAndBroadcast (no EVM window, no MetaMask)</li>
                 <li>Purchase: funds enter the on-chain escrow</li>
                 <li>Seller delivers, verifier attests</li>
                 <li>You sign the release: seller gets paid</li>
@@ -106,25 +106,29 @@ document.getElementById("sales-rep-form")?.addEventListener("submit", async (e) 
         statusEl.textContent = "Failed: " + (err.message || err);
     }
 });
-// Buy flow: EVM wallet purchase inside an open scoped EVM window.
-// purchase(uint256 listingId, uint64 deliveryDeadline) payable: selector 0xb79bd650
+// Buy flow: native-lane purchase — server-prepared MsgCrossVMCall signed by
+// QoreX (signAndBroadcast). No EVM window, no MetaMask.
+// purchase(uint256,uint64,uint256,bytes32) payable: maxPrice + metadata hash pin the terms.
 const buyButton = document.getElementById("buy-button");
 const LISTING_ID = {{ listing.on_chain_id }};
-const PRICE_WEI = BigInt("{{ listing.price_uqor }}");
+const PRICE_UQOR = BigInt("{{ listing.price_uqor }}");
+const PRICE_QOR = "{{ listing.price_qor }}";
+const PRICE_WEI = PRICE_UQOR * 1000000000000n; // 1 uqor = 10^12 wei
+const METADATA_HASH = "{{ listing.metadata_hash }}";
 const MARKETPLACE = "{{ marketplace_address }}";
-const PURCHASE_SELECTOR = "b79bd650";
-
-function pad32(hexValue) {
-    return hexValue.replace(/^0x/, "").padStart(64, "0");
-}
 
 buyButton?.addEventListener("click", async () => {
     try {
         const deadline = Math.floor(Date.now() / 1000) + 7 * 86400;
-        const data = "0x" + PURCHASE_SELECTOR + pad32(LISTING_ID.toString(16)) + pad32(deadline.toString(16));
-
+        if (!/^0x[0-9a-fA-F]{64}$/.test(METADATA_HASH)) {
+            throw new Error("This listing has no on-chain metadata hash to pin — it cannot be bought.");
+        }
         buyButton.textContent = "Confirm in your wallet…";
-        const txHash = await window.SweeftWallet.sendTx({ to: MARKETPLACE, data, value: PRICE_WEI });
+        const txHash = await window.SweeftWallet.sendNativeBySpec(
+            MARKETPLACE, "purchase",
+            [LISTING_ID, deadline, PRICE_WEI.toString(), METADATA_HASH],
+            { contract: "SweeftMarketplace", valueQor: PRICE_QOR, memo: "purchase #" + LISTING_ID }
+        );
         buyButton.textContent = "Purchased: syncing…";
         setTimeout(async () => {
             await fetch("/api/indexer/sync/", { method: "POST" });
@@ -137,8 +141,8 @@ buyButton?.addEventListener("click", async () => {
             "Purchase failed: " + (err.message || err) +
             "\n\nChecklist:\n" +
             "• Wallet connected to QoreChain Diana (the nav shows your address)\n" +
-            "• The account holds QOR from https://dashboard.qorechain.io/faucet\n" +
-            "• An open EVM window on the account (see docs \u201cTest in the browser\u201d: open one with tools/qor_account.py)"
+            "• QoreX extension installed (native signAndBroadcast is now the only signer)\n" +
+            "• The account holds QOR from https://dashboard.qorechain.io/faucet"
         );
     }
 });
