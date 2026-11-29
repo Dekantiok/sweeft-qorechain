@@ -1,93 +1,182 @@
 # Sweeft
 
-**Decentralized commerce and trust ecosystem on QoreChain.**
+**Post-quantum commerce on QoreChain: PQ-gated escrow, on-chain listings, oracle attestations, staked disputes, stake-weighted DAO, and a mandate-capped AI.**
 
-Sweeft is a post-quantum commerce ecosystem on QoreChain. Buyers and
-sellers discover each other in Django, agree terms, and settle through a
-Solidity Vault deployed on the Diana testnet — where releasing funds requires
-the buyer's ML-DSA-87 signature, verified on-chain by QoreChain's `pqcVerify`
-precompile. Escrow is one component: the marketplace, oracle verifiers,
-dispute board, DAO and AI assistant are the rest, and reputation comes only
-from verified outcomes.
+Sweeft is a post-quantum commerce ecosystem on QoreChain. Buyers and sellers discover each other in Django, agree terms, and settle through a Solidity Vault on the Diana testnet — where releasing funds requires the buyer's ML-DSA-87 signature, verified on-chain by QoreChain's `pqcVerify` precompile. Escrow is one component: the marketplace, oracle verifiers, dispute board, DAO and AI assistant are the rest, and reputation comes only from verified outcomes.
 
 > Built for **Build Before Q-Day** (QoreChain Developer Fest) — Post-Quantum dApp category.
-> Testnet only. Test tokens have no value.
+> Testnet only (QoreChain Diana, EVM chain ID `9800`, Cosmos chain `qorechain-diana`). Test tokens have no value.
 
-## Deployment status
+## Status: live v10 on Diana
 
-- **Live on Diana: v10** — deployed 28 November 2026 (`docs/deployments.md`:
-  Vault `0x7B6e…bC`, Marketplace `0x7843…E9` with seller-signed
-  `purchaseWithQuote`) — seller AI reps with floor/target auto-accept
-  negotiate discounts verified by ML-DSA-87 quote signatures on-chain.
-  Live proof: discounted quote settlement at 0.05 vs 0.06 asking.
-- **Superseded: v9/v8/v7/v6/v5** — previous live stacks (v9: PQ verifier
-  attestations, committed seeds; still settleable there).
-- **Audit scope:** Stage 3 (78/100) v5; Stage 4 (72/100) v6; Stage 5 (72/100)
-  patched v6; Stage 6 (72/100) v8; Stage 7 (78/100, HIGH) covers v9;
-  **Stage 8 (78/100, MEDIUM) covers live v10**,
-  audited 28 Nov 2026 (`docs/audit/stage-8/`, mapped in `docs/AUDIT.md`).
-  Deployment is two scripts + one cast send (see `docs/deployments.md`).
+- **Live on Diana: v10** — deployed 28 November 2026 (`docs/deployments.md`). Seller AI reps with floor/target auto-accept negotiate discounts verified by ML-DSA-87 quote signatures on-chain (`purchaseWithQuote`). Live proof: listing #2 (asking 0.06 QOR) settled at **0.05 QOR** with the seller's signed quote, tx `0xb1ddf102d2bc65061ecfb231ce5fa3e1a023608c0c7b05c0b302a28a3aa6345b`.
+- **Superseded: v9/v8/v7/v6/v5** — previous live stacks (v9: PQ verifier attestations, committed seeds; still settleable there). Full per-version addresses and E2E evidence: `docs/deployments.md`.
+- **Audit scope:** Stage 3 (78/100) v5; Stage 4 (72/100) v6; Stage 5 (72/100) patched v6; Stage 6 (72/100) v8; Stage 7 (78/100, HIGH) v9; **Stage 8 (78/100, MEDIUM) live v10**, audited 28 Nov 2026 (`docs/audit/stage-8/`, mapped in `docs/AUDIT.md`).
+- **Demo data:** the marketplace below is **seeded multi-actor testnet activity** (`tools/seed_marketplace_100.py`), not organic commerce. The app says so on the marketplace page ("Seeded demo — multi-actor testnet activity").
 
-## End-to-end workflow (v9, live on Diana)
+## Try it in 60 seconds
 
-1. **Buyer** sets an AI budget (per-tx + daily cap) and optionally enables
-   **Autopilot** — the AI can only draft or, with Autopilot opted in,
-   submit a pre-signed release inside the budget.
-2. **AI** searches listings, negotiates against the seller floor, and drafts
-   a purchase; the wallet still signs (no signature, no movement).
-3. **Buyer** funds the escrow; the seller ships. A **carrier** signs a
-   domain-separated `sweeft-carrier-v2` delivery attestation and a
-   **verifier** signs `sweeft-verifier-v1` evidence — both ML-DSA-87,
-   verified on-chain against chain-registered keys.
-4. **Disputes** draw a random staked panel from a committed future-block
-   seed; either party can appeal to a larger 5-resolver panel.
-5. **Settlement** is PQ-authorized: the buyer's ML-DSA-87 release signature
-   is checked by `pqcVerify`; funds are credited (2% fee, 70% treasury /
-   30% dispute pool) and withdrawn via `withdrawCredits`.
+Open these on any running instance (localhost `:8001`, or the Render demo from [`render.yaml`](render.yaml)):
 
-Verify any transaction live at `/verify/?tx=<hash>` (no mocks). Attack
-reproduction: `tools/qday_attack_demo.py` (5 LIVE Diana eth_call attacks +
-1 local Django mandate test; Foundry local sims in
-`contracts/test/SweeftQDayAttacks.t.sol`).
+| # | Open | What you should see |
+|---|---|---|
+| 1 | `/proof/tx/0x84faffae2324ba1ec62718a5ea5a35d1010398f039dfbf4266ac49bd06e45139/` | **SEEDED release** (escrow #1, block 10916420): the bare EVM transaction plus the replay warning — EVM transactions carry no ML-DSA-87 layer; safety comes from the in-contract `pqcVerify` check. |
+| 2 | `/proof/escrow/1/` | Live contract state for escrow #1 (**Completed**): buyer/seller, amount, delivered/receipt/attested flags, PQ nonce, and the created/released transaction links. Everything on the page is read live from chain. |
+| 3 | `/verify/` — paste the same hash | Public PQ verification form. **Known issue:** for some seeded release hashes this page currently 500s on a template bug (`templates/blockchain/verify.html:54`, `IndexError`) — the same hash decodes fine at `/proof/tx/…/`. Do not read the error as "invalid transaction". Details under [Known issues](#known-issues). |
+| 4 | `/drill/` | Independent attack drill: 3 attack classes (wrong ML-DSA-87 key, tampered amount, non-carrier attestation) and their on-chain refusals (status 0), keeper log 2026-11-23. Try to replay the released signature yourself — the page explains why it fails. |
+
+> [!NOTE]
+> Every number in this README carries a label. **LIVE** is read from Diana (RPC / chain state) when you check it. **RECORDED** comes from a file in this repo, written by a named script on the date shown. **SEEDED** means team test wallets created it (`tools/seed_marketplace_100.py`); it is never counted as external users. Pictures are **ILLUSTRATION** — they show the UI, they are not data.
+
+## Every number, labeled
+
+| Figure | Value | Label | How to check |
+|---|---|---|---|
+| Marketplace listings | **104** total: 86 active, 18 sold | **SEEDED** | `GET /api/v1/listings/` (`count`: 104) on any instance; `tools/seed_marketplace_100.py` (produces 100 catalog listings + early marketplace rows). Verified 29 Nov 2026 against the local DB. |
+| Escrows | **21**: 10 completed, 5 funded, 4 release_eligible, 2 disputed | **SEEDED** | `GET /api/v1/escrows/` (`count`: 21); same seeder, purchases/attestations/releases in phase 2. |
+| Disputes | **2** (both `resolved`) | **SEEDED** | `GET /api/v1/disputes/`; one dispute comes from the seeder, the other from the recorded E2E run (`docs/deployments.md`). |
+| DAO proposals | **2** (1 executed) | **SEEDED** + **RECORDED** | `GET /api/v1/proposals/`; the executed one ("Migrate verifier governance to DAO v2") has its execution tx in `docs/deployments.md`. |
+| Platform fee | **2%** (`feeBps = 200`), split 70% treasury / 30% dispute pool | **LIVE** | `cast call $SWEEFT_VAULT_ADDRESS "feeBps()(uint256)" --rpc-url diana` → `200`. Verified 29 Nov 2026. |
+| Verifier threshold | **M-of-N = 1** on testnet | **LIVE** | `cast call $SWEEFT_ORACLE_REGISTRY_ADDRESS "threshold()(uint256)" --rpc-url diana` → `1`. |
+| On-chain verifier | `0x9E9745aABd5706291C0D4CA2FD2022B832a875c8`, `isVerifier = true`, `keyVersion = 1` (ML-DSA-87) | **LIVE** | `cast call` against the v10 registry (commands in [Check our claims](#check-our-claims)). |
+| Demo Carrier | `0xd2908Fd85fc5D5141AD2Bdd3913394245236Ec41`, `isCarrier = true` | **LIVE** | `cast call $SWEEFT_VAULT_ADDRESS "isCarrier(address)(bool)" $SWEEFT_CARRIER_ADDRESS --rpc-url diana` → `true`. |
+| QCAI audit (v10) | **78/100, MEDIUM** (Stage 8, 28 Nov 2026) | **RECORDED** | `docs/audit/stage-8/QoreChain_Audit_Contract_1795867840392.pdf`; mapping in `docs/AUDIT.md` Stage 8 section. Older stages: 78/100 (v5), 72/100 (v6–v8), 78/100 HIGH (v9) — score history in `docs/AUDIT.md`. |
+| Test suite | **198 Foundry + 98 Django**, all passing | **RECORDED** | `cd contracts && forge test` → `198 tests passed, 0 failed`; `.venv/bin/python manage.py test tests/` → `Ran 98 tests … OK`. Both run 29 Nov 2026. |
+| Re-verification | **221 passed, 0 failed** | **RECORDED** | `.venv/bin/python tools/reverify.py` (29 Nov 2026), breakdown: 14 release_tx + 21 create_tx + 21 fund_tx + 0 refund_tx + 104 listing created_tx + 56 docs hashes + 5 contract bytecode. Exit code 0. |
+| Seller quote settlement | **0.05 vs 0.06 QOR** (listing #2) | **RECORDED** | `docs/deployments.md` v10 section; tx `0xb1ddf102…` — see [Check our claims](#check-our-claims). |
+| Landing-page totals | "86 listings live · 10 escrows settled · 10.5143 QOR released on Diana" | **SEEDED** (projection) | Rendered from the same seeded DB as the counts above; the escrow count matches the 10 `completed` rows, the QOR total is the page's projection of indexed releases. Treat as demo figures, not chain totals. |
+
+What is deliberately **not** in this table: external user counts (there are none — all activity is seeded), TVL, coverage percentages (`forge coverage` cannot compile this stack — the vault's via-IR stack depth fails the coverage build, so no coverage percentage is claimed; test count + invariant coverage are the evidence).
+
+## Screens
+
+All screenshots are of the local app (Django dev server on `127.0.0.1:8001`), taken 29 Nov 2026 with Playwright from an anonymous browser (no wallet connected). The script lives at `/tmp/opencode/sweeft-screens.mjs` on the dev machine; rerun it against any instance to reproduce.
+
+| | |
+|---|---|
+| ![Landing page, desktop 1280×800](docs/readme/screens/landing-desktop.png) | ![Landing page, phone 390×844](docs/readme/screens/landing-phone.png) |
+| **Landing.** "Every payment has a signature. Money settles on-chain." The six-component grid, plus the seeded totals (labeled above). | **Landing on a phone.** Same page at 390×844. |
+| ![Marketplace, desktop](docs/readme/screens/marketplace-desktop.png) | ![Marketplace, phone](docs/readme/screens/marketplace-phone.png) |
+| **Marketplace.** Seeded catalog (Desk Organiser Oak #103, Smart Plug #100, …) with the on-page "Seeded demo" banner. | **Marketplace on a phone.** |
+| ![Verify page](docs/readme/screens/verify-page.png) | ![Proof page for a seeded release hash](docs/readme/screens/proof-tx.png) |
+| **Verify.** The public PQ-verification form (no hash pasted). It re-verifies PQ gates against live chain state — buyer ML-DSA-87, carrier and verifier signatures, registration, settlement. | **Proof of a seeded release** (escrow #1 release `0x84fa…`): EVM-level facts, the honest "no ML-DSA-87 layer on EVM txs" label, and the replay warning. The seeded hashes that 500 on `/verify/` decode here. |
+| ![Escrow proof](docs/readme/screens/proof-escrow.png) | ![Attack drill](docs/readme/screens/drill.png) |
+| **Escrow proof #1.** Completed escrow: live contract state, attested flags, PQ nonce 1, created/released tx links. | **Attack drill.** Three own-force attack classes, all refused (status 0); keeper log 2026-11-23. |
+
+## End-to-end workflow (v10, live on Diana)
+
+1. **Buyer** sets an AI budget (per-tx + daily cap) and optionally enables **Autopilot** — the AI can only draft or, with Autopilot opted in, submit a pre-signed release inside the budget.
+2. **AI** searches listings, negotiates against the seller floor, and drafts a purchase; the wallet still signs (no signature, no movement). **Sellers** mirror this: `SellerAgentMandate` (floor/target/strategy, auto-accept) counters offers inside a band without leaking the floor, and the seller signs a discounted ML-DSA-87 quote (`sweeft-quote-v1`, per-(listing,buyer) nonce, expiry, price ≤ asking).
+3. **Buyer** funds the escrow; the seller ships. A **carrier** signs a domain-separated `sweeft-carrier-v2` delivery attestation and a **verifier** signs `sweeft-verifier-v1` evidence — both ML-DSA-87, verified on-chain against chain-registered keys (`pqcKeyStatus` → `pqcVerify`).
+4. **Disputes** draw a random staked panel from a committed future-block seed; either party can appeal to a larger 5-resolver panel.
+5. **Settlement** is PQ-authorized: the buyer's ML-DSA-87 release signature is checked by `pqcVerify`; funds are credited (2% fee, 70% treasury / 30% dispute pool) and withdrawn via `withdrawCredits`.
+
+Verify any transaction live at `/proof/tx/<hash>/` (no mocks). Attack reproduction: `tools/qday_attack_demo.py` (5 LIVE Diana eth_call attacks + 1 local Django mandate test; Foundry local sims in `contracts/test/SweeftQDayAttacks.t.sol`).
 
 ## Architecture
 
-**Django coordinates the application. Smart contracts enforce financial rules.
-QoreChain provides the blockchain infrastructure.** AI assists and can act as a
-delegated buyer under a bounded mandate — Django enforces per-transaction and
-rolling daily caps in code, and the on-chain spending rule remains the hard cap.
-The agent never holds the authority to move funds outside that mandate.
+**Django coordinates the application. Smart contracts enforce financial rules. QoreChain provides the blockchain infrastructure.** AI assists and can act as a delegated buyer under a bounded mandate — Django enforces per-transaction and rolling daily caps in code, and the on-chain spending rule remains the hard cap. The agent never holds the authority to move funds outside that mandate.
 
 ```
 Browser / QoreX            Django (modular monolith)           QoreChain Diana
-──────────────             ─────────────────────────           ───────────────
-Marketplace UI   ────────▶ apps/marketplace (indexer view)
-Escrow detail    ────────▶ apps/escrow   (lifecycle mirror)
-Oracle dashboard ────────▶ apps/oracle   (evidence + attest)
-AI assistant     ────────▶ apps/ai       (draft/execute w/ mandate)
-                           integrations/qorechain ──────────▶ SweeftMarketplace.sol
-                                                              SweeftVault.sol
-                                                              SweeftOracleRegistry.sol
-                                                              SweeftDAO2.sol
+──────────────────              ─────────────────────────           ───────────────
+Marketplace UI    ────────▶  apps/marketplace (indexer view)
+Escrow detail     ────────▶  apps/escrow   (lifecycle mirror)
+Oracle dashboard  ────────▶  apps/oracle   (evidence + attest)
+AI assistant      ────────▶  apps/ai       (draft/execute w/ mandate)
+                             integrations/qorechain ──────────▶ SweeftMarketplace.sol
+                                                                SweeftVault.sol
+                                                                SweeftOracleRegistry.sol
+                                                                SweeftDAO2.sol
 ```
 
-- **On-chain source of truth**: listings, prices, purchase state, escrow state,
-  fulfilment attestations, verifier registry, DAO proposals.
-- **Off-chain**: listing metadata (hash-anchored on-chain), evidence documents,
-  search index, notifications, AI conversations.
+- **On-chain source of truth**: listings, prices, purchase state, escrow state, fulfilment attestations, verifier registry, DAO proposals.
+- **Off-chain**: listing metadata (hash-anchored on-chain), evidence documents, search index, notifications, AI conversations.
 
 ## Components
 
 | Component | Purpose | Status |
 |---|---|---|
-| **Sweeft Market** | On-chain listings + Django discovery/search | v5: listings pin price + metadata hash at purchase; seller fees re-checked on price updates |
+| **Sweeft Market** | On-chain listings + Django discovery/search | v5: listings pin price + metadata hash at purchase; seller fees re-checked on price updates; v10: `purchaseWithQuote` settles against a seller-signed ML-DSA-87 quote |
 | **Sweeft Vault** | Escrow with PQ-gated release, 2% fee on release, carrier attestation | v5: deadline bounds, per-escrow nonce, fee/treasury snapshots, M-of-N verifier threshold, pull-payment fallback |
 | **Sweeft Oracle** | Fulfilment evidence + verifier attestations | DAO-governed verifiers with a configurable M-of-N threshold |
 | **Sweeft Cred** | Reputation from verified outcomes only | scoring live from indexed completions |
-| **Sweeft AI** | Natural-language commerce, mandate-capped autonomous buying (Meta Model API) | chat wired; mandate enforced in code (per-tx + daily); Autopilot proven on testnet; negotiation against listing floors |
+| **Sweeft AI** | Natural-language commerce, mandate-capped autonomous buying (Meta Model API) | chat wired; mandate enforced in code (per-tx + daily); Autopilot proven on testnet; seller-agent negotiation (floor/target auto-accept) verified on-chain |
 | **Sweeft DAO** | Proposal registry; governs verifiers, fees and dispute parameters | v6 live: stake-weighted votes (QOR escrowed per vote, locked until final), bounded voting periods, (target,selector) allowlist, stake quorum (0.03 QOR, 0.05 critical for self-governance), 2-day timelock, proposer bond, guardian veto during the timelock, cancel/expire; owns registry/vault/board |
 | **Dispute Board** | Staked resolver panels | v6 live: random panel drawn from the staked pool (20 QOR + 100% of escrow), non-voter slashing, raiser bond, fixed resolver fee from the bond for either outcome, real appeal to a 5-resolver panel (3-of-5) that can overturn and slash the first panel, proof-based permissionless expiry |
 | **Logistics** | Verified physical delivery (carrier ML-DSA signatures on-chain) + digital goods | carrier attestation bound to (escrow, carrier, status, nonce); DELIVERED-only fulfilment; Demo Carrier is simulated |
+
+## Deployment: v10 (live) — contracts and role addresses
+
+**Network:** QoreChain Diana (Cosmos chain `qorechain-diana`, EVM chain ID `9800`). **Explorer:** https://explore.qore.network (pick **Testnet** in the header).
+
+| Role | Address | Notes |
+|---|---|---|
+| Deployer | `0xcaF82Bd8EBd87634eFb610aE63a7bCf1CE3ac87D` | deploy key holder for all versions |
+| SweeftOracleRegistry (v10) | `0x4ca539bdA9FFaac9C93Ff57b7eE265bB49369aEC` | owner = DAO2 |
+| SweeftVault (v10) | `0x7B6ecF4a3038ecd2c0C9a028dE68bcA44081Cdbc` | PQ-gated escrow |
+| SweeftMarketplace (v10) | `0x7843a4e21a3B73A53299A01322AB5367C6Af85E9` | seller-signed quotes |
+| SweeftDisputeBoard (v10) | `0xa78dA76AfDF565de9d7DF1B9dAAb353d72267a64` | |
+| SweeftDAO2 (v10) | `0x4acFeB7E15B96d163D1c9291edFfA5b0ACB0871C` | owns registry/vault/board |
+| On-chain verifier | `0x9E9745aABd5706291C0D4CA2FD2022B832a875c8` | keyVersion 1 (ML-DSA-87) |
+| Demo Carrier (`LOG-DEMO-001`) | `0xd2908Fd85fc5D5141AD2Bdd3913394245236Ec41` | `isCarrier = true` |
+| Treasury | deployer (vault `treasury()` = deployer) | set at deploy (`DeployStack.s.sol`) |
+
+History (v9 → v5) with full per-version addresses, wiring checks and E2E tables: [`docs/deployments.md`](docs/deployments.md). Seeded test-wallet roles (sellers / buyers / resolvers, mnemonic indices) are listed in `tools/seed_marketplace_100.py` — seeded, never presented as users.
+
+## Check our claims
+
+| Claim | Transaction / evidence | How to rerun |
+|---|---|---|
+| Discounted quote settlement (v10): listing #2 settled at 0.05 vs 0.06 asking via seller-signed ML-DSA-87 quote | `0xb1ddf102d2bc65061ecfb231ce5fa3e1a023608c0c7b05c0b302a28a3aa6345b` | `/proof/tx/0xb1dd…/` on any instance; `docs/deployments.md` v10 section |
+| v9 PQ-gated releases (escrows #0/#1, seller credited 0.098 QOR, Completed) | `0xd24afb1680f59de25bc22a0385bbd32d98f57d5838be35863f7e7dd6149118a8`, `0x0320db17d37d8f446e2d4a9ecc47c7fb885a011b8e42b2732ed95d2ec38f3617` | `/proof/tx/0xd24a…/`; `tools/e2e_marketplace.py` against v9 vault `0x21b8…862ce` |
+| Wrong-key / tampered-amount releases refused (status 0) | `0xafde26a0345a35f26a9d231b289682a0069ead63465efd900f22b04394956361`, `0x10e2fb73ea43e311bb7ed67391a2a5bb7fbee7a6380788ac0c9e695526a16825` | `tools/e2e_attack.py`; Foundry sims in `contracts/test/SweeftQDayAttacks.t.sol` |
+| Non-carrier carrier attestation refused (status 0) | `0x531f3ba7561f669e0480f7124cebbe5a41425a998282e48d4618eb8cd92d0a66` | `/drill/` (explorer link); keeper log `docs/proofs/keeper-2026-11-23.md` |
+| Fee 2% / threshold 1 / verifier & carrier registration (v10) | — (chain reads) | `cast call $SWEEFT_VAULT_ADDRESS "feeBps()(uint256)" --rpc-url diana` → `200`; registry `threshold()` → `1`; `isVerifier($VERIFIER)` → `true`; `isCarrier($CARRIER)` → `true` |
+| Every recorded hash still valid | — | `.venv/bin/python tools/reverify.py` → **221 passed, 0 failed** (29 Nov 2026). It calls `verify_transaction()` (`apps/blockchain/services/verify.py`) for every escrow/listing hash in the DB plus docs hashes. |
+| Tests | — | `cd contracts && forge test` (198 pass); `.venv/bin/python manage.py test tests/` (98 pass) |
+
+## Trust model
+
+- Only the buyer can fund their escrow; only stored roles may act.
+- Release requires the buyer's ML-DSA-87 signature over a message binding chain ID, contract, recipient, amount and a per-escrow nonce — verified on-chain by `pqcVerify`.
+- A leaked classical (secp256k1) key alone cannot move escrowed funds: EVM transactions are labeled `classical`, and authorization lives in the contract's PQ check.
+- **Escrow terms are frozen at funding**: the platform fee and treasury are snapshotted into the escrow at creation, so a later DAO change cannot alter an in-flight deal. Duplicate deposits and releases are rejected.
+- **Bounded delivery windows**: creation rejects deadlines outside `[1 day, 90 days]`, so a buyer cannot set a past deadline to refund instantly.
+- **Carrier attestation is bound** to `(carrier, escrow, tracking, status, nonce, freshness)` and only `DELIVERED` counts as fulfilment; any other status leaves the buyer's refund path open.
+- **M-of-N verifier threshold**: one verifier can never, alone, mark an escrow attested and block the buyer's refund.
+- **Pull-with-fallback payouts**: if a recipient rejects a transfer, the funds are credited for later withdrawal instead of bricking settlement; money paths are reentrancy-guarded.
+- **Governance is hard to capture**: DAO proposals need an allowlisted `(target, selector)`, a 3-day minimum voting period, quorum, a 2-day timelock and a proposer bond; the DAO owns the registry, vault and board. In v6, votes are stake-weighted (QOR escrowed with the vote and locked until the proposal is final), self-governance calls need a higher stake quorum, and a guardian may veto during the timelock.
+- **Disputes cost something**: resolvers stake proportionally to the escrow, non-voters are slashed, raisers post a bond, and expiry resolves by a deterministic rule rather than owner discretion. In v6 the panel is drawn randomly from the staked pool, resolvers are paid a fixed fee from the bond for either outcome, and either party can appeal the first decision to a larger panel (a successful appeal slashes the first panel).
+- The AI agent acts only within an owner-granted mandate: Django enforces per-transaction and rolling daily caps **in code** (and refuses to spend with no active mandate), while the on-chain spending rule is the hard cap. The agent cannot release escrow, attest as an oracle, or vote in the DAO.
+- AI output is never treated as authorization; the contract independently enforces its rules. Retrieved listing text is treated as untrusted data.
+
+See `docs/AUDIT.md` for the finding-by-finding mapping (including the external review response and the v6 hardening notes) and `contracts/test/` for the regression suites (198 Foundry + 98 Django tests at the time of writing).
+
+## Known issues
+
+- **`/verify/?tx=<hash>` 500s for some seeded release hashes** (`IndexError`, `templates/blockchain/verify.html:54`, `dictsort` on a decoded event). `/proof/tx/<same hash>/` decodes correctly, and `verify_transaction()` itself returns the right verdict (it is what `tools/reverify.py` uses — 221/0). Observed 29 Nov 2026 for seeded escrow releases (`0x84fa…`, `0x30ca…`, `0x9c7b…`, `0x926a…`); v9 releases and the v10 quote hash return 200. Fix: template/event-shape mismatch, not a chain problem.
+- **QoreX cannot sign EVM-lane transactions** (its EVM lane answers account queries only, per QoreX docs). Buy / dispute / vote / claim therefore use an EVM wallet; only the QoreX-only steps (PQ login, escrow release signature, scoped-window opening) need QoreX. A QoreX limitation, not an integration gap — the split is visible in the app's connect dialog.
+- **Seller quote sign-off needs the seller's wallet.** `purchaseWithQuote` requires a seller ML-DSA-87 quote over `sweeft-quote-v1|…|price=…|nonce=…|expiry=…`, which the seller must produce with their QoreX key (Django `/api/ai/seller-mandate/{set,status,quote/,quote/sign/}` prepares it; the agent proposes, the wallet signs). No wallet, no discounted settlement.
+- **Contracts are immutable.** `SweeftVault.setDisputeBoard` / `setMarketplace` are one-shot and callable only by the deployer — after deployment the DAO cannot rewire those two addresses. They are wired once at deploy time in `DeployV6.s.sol` / `DeployStack.s.sol`. Any fix ships as a new version (v5→v10 history is the pattern).
+- **Seeded demo, not organic.** All 104 listings, 21 escrows, 2 disputes and reputation are team-wallet activity from `tools/seed_marketplace_100.py`. There are no external users to report, and seeded duplicates exist (e.g. listings #102/#103 "Desk Organiser Oak"). The landing-page totals come from this projection.
+- **Drill-page badge is stale.** `/drill/` hardcodes "46 passed, 0 failed"; the current `tools/reverify.py` run is **221 passed, 0 failed** (29 Nov 2026). Trust the script output.
+- Dispute panel randomness uses `block.prevrandao` (testnet-grade; a validator can bias it). A commit-reveal or VRF source is future work.
+- The Demo Carrier is simulated; real carriers sign with their own keys (`docs/AUDIT.md` B-10).
+- `forge coverage` cannot compile this stack (via-IR stack depth), so no coverage percentage is claimed.
+
+## QoreChain testnet (Diana)
+
+| | |
+|---|---|
+| Chain ID | `qorechain-diana` (EVM `9800`) |
+| REST | `https://api-testnet.qore.host` |
+| RPC | `https://rpc-testnet.qore.host` |
+| EVM RPC | `https://evm-testnet.qore.host` |
+| Explorer | `https://explore.qore.network` |
+| Faucet | `https://dashboard.qorechain.io/faucet` |
+
+PQC precompiles (testnet): `pqcVerify` at `0x…0a01`, `pqcKeyStatus` at `0x…0a02`.
 
 ## Quick start (development)
 
@@ -105,6 +194,8 @@ python manage.py migrate
 python manage.py runserver
 ```
 
+> The dev server (`--noreload`) caches templates — restart it after template edits, otherwise pages serve stale HTML.
+
 ### Contracts (Foundry)
 
 ```bash
@@ -113,76 +204,9 @@ forge build
 forge test
 ```
 
-## QoreChain testnet (Diana)
-
-| | |
-|---|---|
-| Chain ID | `qorechain-diana` (EVM `9800`) |
-| REST | `https://api-testnet.qore.host` |
-| RPC | `https://rpc-testnet.qore.host` |
-| EVM RPC | `https://evm-testnet.qore.host` |
-| Explorer | `https://explore.qore.network` |
-| Faucet | `https://dashboard.qorechain.io/faucet` |
-
-PQC precompiles (testnet): `pqcVerify` at `0x…0a01`, `pqcKeyStatus` at `0x…0a02`.
-
-## Security model
-
-- Only the buyer can fund their escrow; only stored roles may act.
-- Release requires the buyer's ML-DSA-87 signature over a message binding
-  chain ID, contract, recipient, amount and a per-escrow nonce — verified
-  on-chain by `pqcVerify`.
-- A leaked classical (secp256k1) key alone cannot move escrowed funds.
-- **Escrow terms are frozen at funding**: the platform fee and treasury are
-  snapshotted into the escrow at creation, so a later DAO change cannot alter an
-  in-flight deal. Duplicate deposits and releases are rejected.
-- **Bounded delivery windows**: creation rejects deadlines outside
-  `[1 day, 90 days]`, so a buyer cannot set a past deadline to refund instantly.
-- **Carrier attestation is bound** to `(carrier, escrow, tracking, status,
-  nonce, freshness)` and only `DELIVERED` counts as fulfilment; any other status
-  leaves the buyer's refund path open.
-- **M-of-N verifier threshold**: one verifier can never, alone, mark an escrow
-  attested and block the buyer's refund.
-- **Pull-with-fallback payouts**: if a recipient rejects a transfer, the funds
-  are credited for later withdrawal instead of bricking settlement; money paths
-  are reentrancy-guarded.
-- **Governance is hard to capture**: DAO proposals need an allowlisted
-  `(target, selector)`, a 3-day minimum voting period, quorum, a 2-day timelock
-  and a proposer bond; the DAO owns the registry, vault and board. In v6, votes
-  are stake-weighted (QOR escrowed with the vote and locked until the proposal
-  is final), self-governance calls need a higher stake quorum, and a guardian
-  may veto during the timelock.
-- **Disputes cost something**: resolvers stake proportionally to the escrow,
-  non-voters are slashed, raisers post a bond, and expiry resolves by a
-  deterministic rule rather than owner discretion. In v6 the panel is drawn
-  randomly from the staked pool, resolvers are paid a fixed fee from the bond
-  for either outcome, and either party can appeal the first decision to a
-  larger panel (a successful appeal slashes the first panel).
-- The AI agent acts only within an owner-granted mandate: Django enforces
-  per-transaction and rolling daily caps **in code** (and refuses to spend with
-  no active mandate), while the on-chain spending rule is the hard cap. The
-  agent cannot release escrow, attest as an oracle, or vote in the DAO.
-- AI output is never treated as authorization; the contract independently
-  enforces its rules. Retrieved listing text is treated as untrusted data.
-
-See `docs/AUDIT.md` for the finding-by-finding mapping (including the external
-review response and the v6 hardening notes) and `contracts/test/` for the
-regression suites (136 Foundry + 70 Django tests at the time of writing).
-
-### Known limitations
-
-- `SweeftVault.setDisputeBoard` / `setMarketplace` are one-shot and callable
-  only by the deployer — after deployment the DAO cannot rewire those two
-  addresses. They are wired once at deploy time in `DeployV6.s.sol`.
-- Dispute panel randomness uses `block.prevrandao` (testnet-grade; a validator
-  can bias it). A commit-reveal or VRF source is future work.
-- The Demo Carrier is simulated; real carriers sign with their own keys
-  (`docs/AUDIT.md` B-10).
-
 ## Public API (v1)
 
-Read-only JSON for every component — no auth, rate-limited (5s per IP per
-endpoint), indexed data only (chain reads are cached):
+Read-only JSON for every component — no auth, rate-limited (5s per IP per endpoint), indexed data only (chain reads are cached):
 
 ```bash
 curl /api/v1/                       # component + contract index
@@ -196,40 +220,11 @@ curl /api/v1/board/                  # live pool, windows, stake minimums
 curl /api/v1/verifiers/              # verifiers with attested evidence
 ```
 
-Units are explicit per field (`uqor` native, `wei` EVM lane). Writes stay in
-the wallet UI. Full contract addresses are in the index response.
-
-## Integration paths for other builders
-
-Beyond the REST API, Sweeft's components ship as reusable packages (see
-`packages/README.md`): Foundry contracts (`packages/contracts/`, import
-`SweeftVault`/`SweeftDisputeBoard`/… directly), a Python client
-(`packages/python/`, API reads + PQ message builders + mandate checks), and
-an MCP server (`packages/mcp/`, the AI tools exposed read-only to agents).
-
-## Hosted demo (Render)
-
-The repo ships a `render.yaml` (native Python env, WhiteNoise static,
-v8 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral
-by default) and self-seeds from chain on every boot, so the marketplace is
-never empty: `seed_from_chain --from-block 10773353` (the v8 deployment
-block) rebuilds the projection from chain in seconds.
-
-1. On Render: **New → Blueprint** (or Web Service) from this repo — it
-   reads `render.yaml`.
-2. Set the three `sync: false` vars: `DJANGO_ALLOWED_HOSTS` (your
-   `*.onrender.com` host), `DJANGO_CSRF_TRUSTED_ORIGINS` (`https://…`)
-   and `MODEL_API_KEY` (Meta Model API key for the AI assistant).
-3. Deploy. `collectstatic` runs at build; `migrate` + chain seed run at start.
-
-Verified locally: production settings (sqlite + gunicorn) serve pages,
-`/static/` (WhiteNoise) and `/api/v1/` with the CSP nonce header, and a fresh
-sqlite DB seeds 7 listings + 4 escrows from the v8 deployment block.
+Units are explicit per field (`uqor` native, `wei` EVM lane). Writes stay in the wallet UI. Full contract addresses are in the index response.
 
 ## Wallets — QoreX and EVM wallets, and why both
 
-Sweeft uses each wallet for what it can actually do (matching QoreX's own
-documentation):
+Sweeft uses each wallet for what it can actually do (matching QoreX's own documentation):
 
 | Capability | QoreX (native lane) | MetaMask-style EVM wallets |
 |---|---|---|
@@ -238,15 +233,9 @@ documentation):
 | Buy / raise disputes / vote / claim (EVM-lane transactions) | ⛔ (QoreX EVM lane answers account queries only, per its docs) | ✅ |
 | Open scoped EVM windows, register PQ keys | ✅ (also via the QoreChain Dashboard) | — |
 
-The post-quantum-critical steps are deliberately QoreX-only: only the wallet
-holds the ML-DSA-87 key, so the release authorization cannot be produced
-anywhere else. EVM actions use the strongest available EVM signer because
-QoreX's EVM lane cannot sign yet — a QoreX limitation, not an integration
-gap, and the split is visible in the app's connect dialog.
+The post-quantum-critical steps are deliberately QoreX-only: only the wallet holds the ML-DSA-87 key, so the release authorization cannot be produced anywhere else. EVM actions use the strongest available EVM signer because QoreX's EVM lane cannot sign yet — a QoreX limitation, not an integration gap, and the split is visible in the app's connect dialog.
 
-QoreX must be set to **Testnet (Diana)** for signing: mobile app →
-Settings → "Use testnet (developers)". QoreX never switches networks on a
-request's behalf.
+QoreX must be set to **Testnet (Diana)** for signing: mobile app → Settings → "Use testnet (developers)". QoreX never switches networks on a request's behalf.
 
 ## Fest verification
 
@@ -260,17 +249,48 @@ request's behalf.
 | MCP server | `packages/mcp/` (read-only Sweeft tools for agents) |
 | QoreSign | `qorechain-qoresign`, `verify_message` in `apps/participants/wallet.py:106` |
 
-## Evidence
+## Integration paths for other builders
 
-- **136 Foundry tests** (unit, fuzz, invariants) + **70+ Django tests**. `forge coverage` cannot compile this stack: the vault's via-IR stack depth fails the coverage build, so no coverage percentage is claimed. Test count and invariant coverage are the evidence.
-- **Re-verifiable on demand.** `python tools/reverify.py` re-checks every recorded hash against Diana: last run 48 passed, 0 failed (41 deployment and attack transactions plus the v9 releases, plus bytecode checks for all 5 live v9 contracts).
-- **Independent attack drill.** `/drill/` lists our own attack simulations (wrong-key, tampered-amount, non-carrier) and their on-chain refusals with explorer links. Sweeft did not participate in any official drill.
-- **Proof pages.** `/proof/tx/<hash>/` and `/proof/escrow/<id>/` decode live state in the browser.
+Beyond the REST API, Sweeft's components ship as reusable packages (see `packages/README.md`): Foundry contracts (`packages/contracts/`, import `SweeftVault`/`SweeftDisputeBoard`/… directly), a Python client (`packages/python/`, API reads + PQ message builders + mandate checks), and an MCP server (`packages/mcp/`, the AI tools exposed read-only to agents).
+
+## Hosted demo (Render)
+
+The repo ships a `render.yaml` (native Python env, WhiteNoise static, v8 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral by default) and self-seeds from chain on every boot, so the marketplace is never empty: `seed_from_chain --from-block 10773353` (the v8 deployment block) rebuilds the projection from chain in seconds.
+
+1. On Render: **New → Blueprint** (or Web Service) from this repo — it reads `render.yaml`.
+2. Set the three `sync: false` vars: `DJANGO_ALLOWED_HOSTS` (your `*.onrender.com` host), `DJANGO_CSRF_TRUSTED_ORIGINS` (`https://…`) and `MODEL_API_KEY` (Meta Model API key for the AI assistant).
+3. Deploy. `collectstatic` runs at build; `migrate` + chain seed run at start.
+
+Verified locally: production settings (sqlite + gunicorn) serve pages, `/static/` (WhiteNoise) and `/api/v1/` with the CSP nonce header, and a fresh sqlite DB seeds 7 listings + 4 escrows from the v8 deployment block.
+
+## Repository map
+
+| Path | What it is |
+|---|---|
+| `apps/marketplace/`, `apps/escrow/`, `apps/oracle/`, `apps/governance/` | Django shop, escrow mirror, oracle UI, DAO/dispute UI |
+| `apps/ai/` | Assistant, buyer mandate, seller-agent quotes (`SellerAgentMandate`) |
+| `apps/api/` | Read-only public API (`/api/v1/…`) |
+| `apps/blockchain/` | Chain reads, `verify_transaction()`, proof/verify pages, relayer |
+| `apps/commerce/`, `apps/participants/`, `apps/reputation/`, `apps/logistics/`, `apps/notifications/` | Order model, wallets (QoreX + mobile), Cred scoring, carrier portal, alerts |
+| `integrations/qorechain/` | SDK/PQC client, scoped EVM windows, key helpers |
+| `contracts/src/` | `SweeftVault`, `SweeftMarketplace`, `SweeftOracleRegistry`, `SweeftDisputeBoard`, `SweeftDAO2` (+ legacy `SweeftDAO`) |
+| `contracts/test/` | 198 Foundry tests incl. `SweeftQDayAttacks.t.sol`, invariant suite |
+| `contracts/script/` | `DeployStack.s.sol`, `Handover.s.sol`, `DeployV6.s.sol` (v5–v8) |
+| `tools/` | `reverify.py` (221 checks), `qday_attack_demo.py`, `e2e_*.py`, `seed_marketplace_100.py`, `qor_account.py` |
+| `tests/` | 98 Django tests |
+| `packages/` | Reusable contracts, Python client, MCP server |
+| `docs/deployments.md` | Per-version contracts, roles, E2E evidence |
+| `docs/AUDIT.md`, `docs/audit/stage-1…8/` | Audit mappings + QCAI PDFs |
+| `docs/proofs/` | `tx-inventory.md`, keeper attack log |
+| `docs/readme/screens/` | README screenshots (this page's images) |
+| `templates/`, `static/` | Django templates, Tailwind CSS, listing metadata |
+| `render.yaml`, `manage.py`, `requirements.txt` | Hosted demo blueprint, entry point, deps |
 
 ## Documentation
 
 - [`docs/implementation-blueprint.md`](docs/implementation-blueprint.md) — original implementation blueprint
 - [`docs/AUDIT.md`](docs/AUDIT.md) — QCAI audit (Stage 1 & 2) plus the response to the external security review (v5 hardening, finding by finding)
+- [`docs/deployments.md`](docs/deployments.md) — testnet deployment record (v5–v10, roles, E2E evidence)
 - [`docs/proofs/`](docs/proofs/) — live testnet transaction inventory and the keeper attack log
 - [`AI_USAGE.md`](AI_USAGE.md) — how AI was used during development
 

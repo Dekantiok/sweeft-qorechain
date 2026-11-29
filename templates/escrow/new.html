@@ -16,8 +16,8 @@
 
     <div class="mt-8 rounded-xl border border-control bg-neutral-950 p-6">
         <div>
-            <label for="f-seller" class="text-xs font-semibold uppercase tracking-wider text-neutral-400">Seller EVM address</label>
-            <input id="f-seller" type="text" placeholder="0x…"
+            <label for="f-seller" class="text-xs font-semibold uppercase tracking-wider text-neutral-400">Seller QoreChain address (qor1…)</label>
+            <input id="f-seller" type="text" placeholder="qor1…"
                    class="mt-2 w-full rounded-lg border border-neutral-700 bg-black/60 px-3 py-2 font-mono text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-white/60 focus:outline-none">
         </div>
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -69,10 +69,24 @@ document.getElementById("create-escrow")?.addEventListener("click", async () => 
     const amountStr = document.getElementById("f-amount").value.trim();
     const days = parseInt(document.getElementById("f-days").value, 10);
 
-    if (!/^0x[0-9a-fA-F]{40}$/.test(seller)) {
-        status.textContent = "Enter a valid EVM address (0x + 40 hex characters).";
+    // Accept qor1… (native) or 0x… (EVM) — convert qor1 to hex for the contract.
+    let sellerHex = seller;
+    if (/^qor1[0-9a-z]{30,60}$/.test(seller)) {
+        try {
+            const r = await fetch("/api/wallet/convert/", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ address: seller }) }).then((x) => x.json());
+            if (r.error) throw new Error(r.error);
+            sellerHex = r.evm;
+        } catch (e) {
+            status.textContent = "Could not convert that qor1 address. " + (e.message || "");
+            return;
+        }
+    }
+    sellerHex = sellerHex.replace(/^0x/, "");
+    if (!/^[0-9a-fA-F]{40}$/.test(sellerHex)) {
+        status.textContent = "Enter a valid QoreChain address: qor1… or 0x + 40 hex characters.";
         return;
     }
+    const seller = "0x" + sellerHex.toLowerCase();
     const amount = Number(amountStr);
     if (!(amount > 0)) {
         status.textContent = "Amount must be greater than 0 QOR.";

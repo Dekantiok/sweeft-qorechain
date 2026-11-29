@@ -392,6 +392,26 @@ def mobile_verify(request, code: str):
 
 
 @require_POST
+def address_convert(request):
+    """Convert between qor1 and 0x forms (used for qor1-first input fields)."""
+    try:
+        payload = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    address = (payload.get("address") or "").strip()
+    from qorsdk.address import bech32_to_hex, hex_to_bech32
+
+    try:
+        if address.lower().startswith("qor1"):
+            return JsonResponse({"qor": address, "evm": "0x" + bech32_to_hex(address).lower().replace("0x", "")})
+        if address.lower().startswith("0x"):
+            return JsonResponse({"evm": address, "qor": hex_to_bech32(address)})
+    except Exception:
+        return JsonResponse({"error": "invalid address"}, status=400)
+    return JsonResponse({"error": "want qor1… or 0x…"}, status=400)
+
+
+@require_POST
 def logout(request):
     request.session.pop(SESSION_KEY, None)
     return JsonResponse({"ok": True})

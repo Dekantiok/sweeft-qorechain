@@ -38,8 +38,10 @@ Check which account you need per action:
 
 ## 3. Connect — what each wallet can and cannot do
 
-Click **Connect wallet** in the nav. The dialog lists the wallets detected in
-your browser. Per the official QoreX documentation, the split is:
+**Connect is QoreX-only** in the shipped UI: the Connect button runs the
+QoreX ML-DSA-87 login immediately (no wallet picker, no MetaMask row).
+Connected addresses are shown in **qor1…** form throughout Sweeft. Per the
+official QoreX documentation, the capability split is:
 
 | Wallet | Can | Cannot (yet) |
 |---|---|---|
@@ -47,8 +49,11 @@ your browser. Per the official QoreX documentation, the split is:
 | **QoreX (EVM lane)** | Show your address and network | Sign or send EVM transactions — official QoreX limitation |
 | **MetaMask / any EVM wallet** | Buy, raise disputes, join boards, vote, claim, stake | The PQ release signature |
 
-So the normal test setup is **both**: QoreX for login/post-quantum steps,
-MetaMask for EVM actions. Login is a real challenge-signature either way.
+EVM transaction **submission** (`sendTx`) still resolves whichever
+EIP-1193 signer the browser offers (including MetaMask when installed),
+because QoreX's EVM lane cannot send. The connect flow itself no longer
+lists or requires MetaMask: **QoreX signs logins and releases; that is the
+only way money moves.**
 
 ### QoreX says the network does not match
 
