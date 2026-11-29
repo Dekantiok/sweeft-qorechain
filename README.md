@@ -2,6 +2,8 @@
 
 [![Built on QoreChain](https://build.qorechain.io/badge/sweeft.svg)](https://build.qorechain.io/p/sweeft)
 
+![CI](https://github.com/Dekantiok/sweeft-qorechain/actions/workflows/ci.yml/badge.svg) ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg) ![Tests: 198 Foundry + 119 Django](https://img.shields.io/badge/Tests-198%20Foundry%20+%20119%20Django-green) ![Reverify: 223 checks, 0 failed](https://img.shields.io/badge/reverify-223%20passed,%200%20failed-blue) ![QCAI audit: 78/100 MEDIUM](https://img.shields.io/badge/QCAI%20audit-78%2F100%20MEDIUM-orange) ![Network: QoreChain Diana testnet, EVM 9800](https://img.shields.io/badge/Network-QoreChain%20Diana%20testnet%20-%20EVM%209800-lightgrey)
+
 **Securing the whole deal on QoreChain: where you buy/sell, how you pay/get paid, and how items are received/sent — with post-quantum proof at every leg.**
 
 Sweeft is built for a problem ordinary marketplaces don't solve: they show you what to buy, but you work out payment and shipping on trust. Sweeft secures all three legs of the trade:
