@@ -42,6 +42,7 @@
                     <a href="/drill/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Attack drill</a>
                     <a href="/verify/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Verify</a>
                 </div>
+                <div id="connect-toast" class="hidden fixed right-4 top-20 z-50 max-w-xs rounded-xl border border-line bg-black/85 p-3 text-xs leading-relaxed text-muted shadow-xl" style="display:none"></div>
                 <div class="flex items-center gap-3">
                     {% if wallet_account %}
                     <div class="relative">
@@ -108,7 +109,7 @@
                         </div>
                     </div>
                     {% else %}
-                    <button id="connect-wallet" class="btn">
+                    <button id="connect-wallet" class="btn connect-btn">
                         Connect wallet
                     </button>
                     {% endif %}
@@ -212,7 +213,26 @@
         });
 
         var connect = document.getElementById("connect-wallet");
-        if (connect && window.SweeftWallet) connect.addEventListener("click", function () { SweeftWallet.openModal(); SweeftWallet.connectQorex(); });
+        function connectSpinner(button, label) {
+            button.classList.add("connecting");
+            button.disabled = true;
+            if (label) button.dataset.originalText = button.textContent;
+            button.textContent = label;
+        }
+        function connectStop(button) {
+            button.classList.remove("connecting");
+            button.disabled = false;
+        }
+        var connectToast = document.getElementById("connect-toast");
+        function connectStatus(html) {
+            if (connectToast) { connectToast.innerHTML = html; connectToast.style.display = html ? "block" : "none"; }
+        }
+        if (connect && window.SweeftWallet) connect.addEventListener("click", async function () {
+            document.getElementById("wallet-modal").style.display = "none";
+            connectSpinner(connect, "Connecting…");
+            try { await window.SweeftWallet.connectQorex(); connectStop(connect); }
+            catch (err) { connectStop(connect); connectStatus('<span style="color:#fda4af">' + ((err && err.message) || err) + "</span>"); }
+        });
         var copy = document.getElementById("copy-address");
         if (copy && window.SweeftWallet) copy.addEventListener("click", function () { SweeftWallet.copyAddress(); });
         var disconnect = document.getElementById("disconnect-wallet");

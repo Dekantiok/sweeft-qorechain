@@ -241,6 +241,14 @@
     }
     @keyframes gridDrift { to { background-position: 44px 44px; } }
     @media (prefers-reduced-motion: reduce) { .grid-lines { animation: none; } }
+    /* Connect spinner */
+    .connect-btn.connecting { pointer-events: none; opacity: .85; }
+    .connect-btn.connecting::after {
+        content: ''; display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+        border: 2px solid rgba(0,0,0,.25); border-top-color: #000; margin-left: 8px;
+        animation: connectSpin 1s linear infinite; vertical-align: -1px;
+    }
+    @keyframes connectSpin { to { transform: rotate(360deg); } }
     /* Mobile view: standard left-aligned flow, full width */
     /* Mobile bottom tabs: pin regardless of utility ordering */
     #mobile-tabs {
