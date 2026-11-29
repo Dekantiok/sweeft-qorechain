@@ -154,6 +154,18 @@ History (v9 → v5) with full per-version addresses, wiring checks and E2E table
 
 See `docs/AUDIT.md` for the finding-by-finding mapping (including the external review response and the v6 hardening notes) and `contracts/test/` for the regression suites (198 Foundry + 98 Django tests at the time of writing).
 
+## Design decision: EVM-funded vault (Option B)
+
+A future refactor could move every trace of EVM off the path — a relayer-custody vault (Darwin-style), where funds sit with a relayer and are paid out after chain authorization. It buys onboarding simplicity at the cost of a trust-model change: the relayer becomes liveness-critical, not just gas-critical.
+
+Sweeft deliberately keeps the **EVM-funded vault** instead:
+
+- Escrow funding is the broadest step — any wallet can deposit; what needs to be post-quantum is every fund *movement out* (release, refund, sale, attestation), and all of those are `pqcVerify`-gated on-chain
+- The vault, not a server, holds escrowed funds — so "only the chain decides" stays true
+- This matches every other finalist's architecture (Darwin pockets and Pocket Drop both escrow into EVM contracts) and keeps us fully inside the Post-Quantum dApp rules
+
+The cost is one manual step: funding in-relayer/pre-funded ready accounts at submission time. All user wallet actions are native (`signAndBroadcast`, no EVM windows anywhere in the UI).
+
 ## Known issues
 
 - **`/verify/?tx=<hash>` 500s for some seeded release hashes** (`IndexError`, `templates/blockchain/verify.html:54`, `dictsort` on a decoded event). `/proof/tx/<same hash>/` decodes correctly, and `verify_transaction()` itself returns the right verdict (it is what `tools/reverify.py` uses — 221/0). Observed 29 Nov 2026 for seeded escrow releases (`0x84fa…`, `0x30ca…`, `0x9c7b…`, `0x926a…`); v9 releases and the v10 quote hash return 200. Fix: template/event-shape mismatch, not a chain problem.
