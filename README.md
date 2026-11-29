@@ -256,7 +256,7 @@ Beyond the REST API, Sweeft's components ship as reusable packages (see `package
 
 ## Hosted demo (Render)
 
-The repo ships a `render.yaml` (native Python env, WhiteNoise static, v8 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral by default) and self-seeds from chain on every boot, so the marketplace is never empty: `seed_from_chain --from-block 10773353` (the v8 deployment block) rebuilds the projection from chain in seconds.
+The repo ships a `render.yaml` (native Python env, WhiteNoise static, v10 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral by default) and self-seeds from chain on every boot, so the marketplace is never empty: `seed_from_chain --from-block 10907600` (the v10 deployment block) rebuilds the projection from chain in seconds, and `manage.py sync_native` picks up native-lane calls it cannot see in EVM logs.
 
 1. On Render: **New → Blueprint** (or Web Service) from this repo — it reads `render.yaml`.
 2. Set the three `sync: false` vars: `DJANGO_ALLOWED_HOSTS` (your `*.onrender.com` host), `DJANGO_CSRF_TRUSTED_ORIGINS` (`https://…`) and `MODEL_API_KEY` (Meta Model API key for the AI assistant).
