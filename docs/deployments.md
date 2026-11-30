@@ -4,6 +4,25 @@
 **Deployer:** `qor1etuzhk8tmpmrfmakzzhx8fau788r4jrapjkzlp` / `0xcaF82Bd8EBd87634eFb610aE63a7bCf1CE3ac87D`
 **Explorer:** https://explore.qore.network
 
+## v11 — split-fund native lane (staging; written, parallel to v10)
+
+Contracts at `contracts/src/SweeftDepositVault.sol` + deposit-credit twins
+on Board/Marketplace/Vault/DAO2 (`bindDeposit` → `stakeFromDeposit` /
+`purchaseFromDeposit` / `fundFromDeposit` / `proposeFromDeposit` +
+`castVoteFromDeposit`). Per-user deposit vaults: a personal vault instance
+receives the native bank transfer; only the vault's owner (or its trusted
+master contract) can pull, so a front-runner cannot claim another user's
+native deposit. The v10 payable paths remain intact as a fallback.
+
+- Deploy script: `contracts/script/DeployV11.s.sol` (mirrors DeployStack,
+  wires one factory per master contract; deploy-time verifier registration
+  + DAO handover remain manual, as in v10).
+- Deploy on Anvil validated 30 Nov 2026 (full wiring incl. one-shot
+  `setDepositFactory` on all three masters, no reverts).
+- **Not deployed** on Diana: needs deployer go + a funded resolver wallet
+  for the live native E2E (idx12 top-up ≈ 25 QOR via faucet); audit Stage 9
+  follows after deployment.
+
 ## v10 — seller-agent quotes (live; deployed 28 November 2026)
 
 Adds Phase 3 seller-agent negotiation: `purchaseWithQuote` in
