@@ -618,7 +618,13 @@ def deposit_vault_address(request):
         w3 = get_evm_client()
         factory = make_contract(w3, w3.to_checksum_address(factory_addr), load_abi(artifact_path("SweeftDepositVaultFactory")))
         addr = factory.functions.vaultOf(w3.to_checksum_address(wallet["evm"])).call()
-        return JsonResponse({"vault": addr})
+        try:
+            from qorsdk.address import hex_to_bech32
+
+            vault_qor = hex_to_bech32(addr) if addr and int(addr, 16) else ""
+        except Exception:
+            vault_qor = ""
+        return JsonResponse({"vault": addr, "vault_qor": vault_qor})
     except Exception as exc:  # noqa: BLE001 — surfacing honest chain errors
         return JsonResponse({"error": f"vault lookup failed: {exc}"}, status=502)
 

@@ -366,19 +366,23 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
             const r = await fetch("/api/wallet/deposit-vault/?" + qs.toString());
             const d = await r.json();
             if (d.error) throw new Error(d.error);
-            return d.vault;
+            return d;
         }
 
         // Step 1: ensure the personal vault exists (create once, then resolve).
         // NOTE: the vault factory has its own ABI — never use opts.contract here.
-        let vaultAddr = await readVault();
+        let v = await readVault();
+        let vaultAddr = v.vault;
+        let vaultQor = v.vault_qor;
         if (!vaultAddr || /^0x0{40}$/.test(vaultAddr)) {
             await sendNativeBySpec(
                 factoryAddr, "vaultFor", [me],
                 { contract: "SweeftDepositVaultFactory", memo: "vaultFor" },
             );
             await new Promise((r) => setTimeout(r, 3000));
-            vaultAddr = await readVault();
+            v = await readVault();
+            vaultAddr = v.vault;
+            vaultQor = v.vault_qor;
         }
         if (!vaultAddr || /^0x0{40}$/.test(vaultAddr)) {
             throw new Error("Deposit vault creation not yet visible — try again in a few seconds.");
@@ -387,7 +391,6 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         // Step 2: fund the personal vault (native bank lane).
         let bankTx = "";
         {
-            const vaultQor = addressToQor(vaultAddr);
             if (!vaultQor) throw new Error("Deposit vault has no native identity.");
             bankTx = await sendNativeBankSend(vaultQor, capped, { memo: "deposit " + actFn });
         }
