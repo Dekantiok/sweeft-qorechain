@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Integrate Sweeft: APIs for builders{% endblock %}
+
+{% block content %}
+<div>
+<h1 class="font-serif text-[28px] leading-[1.1] lg:text-[34px]">Integrate Sweeft</h1>
+<p class="mt-2 text-sm text-muted">Build on Sweeft components without forking the app. Read-only REST first, contracts second, Python/MCP last. The chain is the source of truth; this page exposes deployments live.</p>
+</div>
+
+<section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
+<h2 class="panel-head">Live deployment ({{ network_name }})</h2>
+<dl class="mt-4 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
+<dt class="text-muted">Cosmos chain</dt><dd class="hash break-all text-muted">{{ chain_id }}</dd>
+<dt class="text-muted">EVM chain ID</dt><dd class="text-muted">{{ evm_chain_id }}</dd>
+<dt class="text-muted">REST (Cosmos)</dt><dd class="hash break-all text-muted">{{ rest_url }}</dd>
+<dt class="text-muted">EVM RPC</dt><dd class="hash break-all text-muted">{{ evm_rpc_url }}</dd>
+<dt class="text-muted">Marketplace</dt><dd class="hash break-all text-muted">{{ marketplace_address }}</dd>
+<dt class="text-muted">Vault (escrow)</dt><dd class="hash break-all text-muted">{{ vault_address }}</dd>
+<dt class="text-muted">OracleRegistry</dt><dd class="hash break-all text-muted">{{ registry_address }}</dd>
+<dt class="text-muted">DisputeBoard</dt><dd class="hash break-all text-muted">{{ board_address }}</dd>
+<dt class="text-muted">DAO2</dt><dd class="hash break-all text-muted">{{ dao_address }}</dd>
+<dt class="text-muted">Explorer (Cosmos lane)</dt><dd class="hash break-all text-muted">{{ explorer_url }}</dd>
+</dl>
+<p class="mt-4 text-[12px] leading-[18px] text-muted">Explorer caveat: its <span class="hash">/tx/</span> pages index the Cosmos lane only, so <span class="hash">0x…</span> (EVM) hashes fail there with <span class="hash">encoding/hex: invalid byte 'x'</span>. For EVM transactions use <span class="hash">/proof/tx/&lt;hash&gt;/</span> or <span class="hash">/verify/?tx=&lt;hash&gt;</span> on this instance — they decode the EVM receipt directly.</p>
+</section>
+
+<section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
+<h2 class="panel-head">1 · REST API (easiest)</h2>
+<p class="mt-3 text-sm leading-[21px] text-muted">Read-only JSON over indexed state. No auth, rate-limited (5s per IP per endpoint), units explicit in every payload: <span class="hash">uqor</span> native, <span class="hash">wei</span> contract execution. Writes (buy, fund, release) stay in the wallet UI via QoreX native.</p>
+<div class="mt-4 grid gap-2">
+<a class="text-[13px] text-accent underline underline-offset-4" href="/api/v1/">API index</a>
+<a class="text-[13px] text-accent underline underline-offset-4" href="/api/v1/listings/?status=active">Listings (active)</a>
+<a class="text-[13px] text-accent underline underline-offset-4" href="/api/v1/escrows/?state=funded">Escrows (funded)</a>
+<a class="text-[13px] text-accent underline underline-offset-4" href="/api/v1/board/">Board pool + windows</a>
+<a class="text-[13px] text-accent underline underline-offset-4" href="/api/v1/verifiers/">Verifiers</a>
+</div>
+<pre class="mt-4 overflow-x-auto rounded-lg bg-black/80 border border-line p-4 text-[12px] leading-[18px] text-muted">curl {{ api_base }}listings/?status=active
+curl {{ api_base }}escrows/3/            # + live chain state + proof link
+curl {{ api_base }}board/               # live pool + windows</pre>
+</section>
+
+<section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
+<h2 class="panel-head">2 · Foundry contracts</h2>
+<pre class="mt-3 overflow-x-auto rounded-lg bg-black/80 border border-line p-4 text-[12px] leading-[18px] text-muted">forge install Dekantiok/sweeft-qorechain --lib-paths packages/contracts</pre>
+<p class="mt-3 text-sm leading-[21px] text-muted">Add the remapping <span class="hash">@sweeft/=lib/sweeft-qorechain/packages/contracts/src/</span>, enable <span class="hash">via_ir = true</span>, and import <span class="hash">SweeftVault</span>, <span class="hash">SweeftDisputeBoard</span>, <span class="hash">SweeftOracleRegistry</span>, <span class="hash">SweeftDAO2</span>, <span class="hash">SweeftMarketplace</span>. Contract docs and deploy scripts live in the repo (<span class="hash">packages/README.md</span>, <span class="hash">contracts/script/</span>).</p>
+</section>
+
+<section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
+<h2 class="panel-head">3 · Python client</h2>
+<pre class="mt-3 overflow-x-auto rounded-lg bg-black/80 border border-line p-4 text-[12px] leading-[18px] text-muted">from sweeft import SweeftClient, evaluate_mandate, Mandate
+
+client = SweeftClient("{{ api_base.rstrip }}")
+print(client.escrow(3))        # indexed + live state
+print(client.board())          # resolver pool + windows
+print(evaluate_mandate(Mandate(1_000_000, 5_000_000), 500_000))</pre>
+</section>
+
+<section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
+<h2 class="panel-head">4 · MCP server</h2>
+<p class="mt-3 text-sm leading-[21px] text-muted">Search, escrow/dispute/proposal/board reads and the mandate policy check, exposed read-only to any MCP client. The server never signs or moves funds.</p>
+<pre class="mt-3 overflow-x-auto rounded-lg bg-black/80 border border-line p-4 text-[12px] leading-[18px] text-muted">SWEEFT_API_BASE={{ api_base.rstrip }} python packages/mcp/server.py</pre>
+</section>
+
+<section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
+<h2 class="panel-head">Proof tooling</h2>
+<p class="mt-3 text-sm leading-[21px] text-muted">Everything on this site is verifiable without a wallet: decode any transaction (<span class="hash">/proof/tx/&lt;hash&gt;/</span>), re-check post-quantum gates against live chain state (<span class="hash">/verify/</span>), and replay the attack drill (<span class="hash">/drill/</span>).</p>
+</section>
+{% endblock %}

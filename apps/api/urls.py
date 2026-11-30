@@ -15,4 +15,5 @@ urlpatterns = [
     path("api/v1/proposals/", views.proposals, name="proposals"),
     path("api/v1/board/", views.board, name="board"),
     path("api/v1/verifiers/", views.verifiers, name="verifiers"),
+    path("integrate/", views.integrate_view, name="integrate"),
 ]

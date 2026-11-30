@@ -70,11 +70,30 @@ def assistant(request):
     return redirect("/#ai-assistant")
 
 
+def _create_active_mandate(participant, *, per_tx: int, daily: int, days: int, autopilot: bool):
+    """Create/activate a buyer mandate, pausing any previous active one."""
+    from apps.ai.services.tools import _active_mandate
+
+    wallet = (participant.evm_address or "").lower()
+    previous = _active_mandate(wallet)
+    if previous:
+        previous.state = previous.State.PAUSED
+        previous.save(update_fields=["state"])
+
+    return Mandate.objects.create(
+        owner=participant,
+        agent_label="sweeft-buyer",
+        per_tx_limit_uqor=per_tx,
+        daily_limit_uqor=daily,
+        state=Mandate.State.ACTIVE,
+        autopilot_allowed=bool(autopilot),
+        expires_at=timezone.now() + timedelta(days=days),
+    )
+
+
 @require_POST
 def mandate_set(request):
     """Create/activate a spending mandate for the connected wallet (QOR caps)."""
-    from apps.ai.services.tools import _active_mandate
-
     participant = _participant_for(request)
     if not participant:
         return JsonResponse({"error": "connect your wallet first"}, status=401)
@@ -91,21 +110,9 @@ def mandate_set(request):
             status=400,
         )
 
-    # One active mandate per wallet: supersede the previous activation.
-    wallet = (request.session.get("wallet_account") or {}).get("evm", "")
-    previous = _active_mandate(wallet)
-    if previous:
-        previous.state = previous.State.PAUSED
-        previous.save(update_fields=["state"])
-
-    mandate = Mandate.objects.create(
-        owner=participant,
-        agent_label="sweeft-buyer",
-        per_tx_limit_uqor=per_tx,
-        daily_limit_uqor=daily,
-        state=Mandate.State.ACTIVE,
-        autopilot_allowed=bool(request.POST.get("autopilot_allowed")),
-        expires_at=timezone.now() + timedelta(days=days),
+    mandate = _create_active_mandate(
+        participant, per_tx=per_tx, daily=daily, days=days,
+        autopilot=bool(request.POST.get("autopilot_allowed")),
     )
     return JsonResponse({"ok": True, "mandate_id": mandate.pk, "per_tx_qor": per_tx / 1_000_000, "daily_qor": daily / 1_000_000})
 
@@ -388,6 +395,322 @@ def chat(request):
             "conversation_id": conversation.pk if conversation else None,
         }
     )
+
+
+@require_POST
+def ai_buyer_find(request):
+    """AI Buyer trial, step 1: set budget (optionally) + search candidates.
+
+    Deterministic and wallet-signed: the AI only ever *recommends*;
+    a judge's QoreX signature performs the purchase. Search is a
+    straightforward DB query — no LLM is trusted. Never moves money.
+    POST JSON: {query?, per_tx_qor?, daily_qor?, days?, autopilot_allowed?}
+    """
+    from django.db.models import Q
+
+    from apps.ai.services.tools import _active_mandate, _daily_spend_uqor, tool_check_mandate
+    from apps.marketplace.models import Listing
+
+    participant = _participant_for(request)
+    if not participant:
+        return JsonResponse({"error": "connect your wallet first"}, status=401)
+
+    data = _parse_json_body(request)
+    if not data and request.POST:
+        data = dict(request.POST)
+
+    def _get(key, *alts):
+        for k in (key, *alts):
+            if data.get(k) not in (None, ""):
+                return data.get(k)
+        return None
+
+    # Optional: set/confirm the budget first.
+    mandate_error = None
+    if _get("per_tx_qor", "per_tx", "budget_per_tx_qor") is not None:
+        try:
+            per_tx = int(Decimal(str(_get("per_tx_qor", "per_tx", "budget_per_tx_qor"))) * 1_000_000)
+            daily = int(Decimal(str(_get("daily_qor", "daily", "budget_daily_qor") or per_tx)) * 1_000_000)
+            days = int(_get("days") or 7)
+        except Exception:
+            return JsonResponse({"error": "caps must be numbers"}, status=400)
+        if per_tx <= 0 or daily < per_tx or days < 1 or days > 90:
+            return JsonResponse(
+                {"error": "per-tx must be > 0, daily >= per-tx, duration 1-90 days"},
+                status=400,
+            )
+        mandate = _create_active_mandate(
+            participant, per_tx=per_tx, daily=daily, days=days,
+            autopilot=str(_get("autopilot_allowed")).lower() in ("1", "true", "yes", "on") if _get("autopilot_allowed") is not None else False,
+        )
+
+    wallet = (request.session.get("wallet_account") or {}).get("evm", "")
+    mandate = _active_mandate(wallet)
+    if mandate is not None and mandate.expires_at < timezone.now():
+        mandate_error = "mandate expired — set a new budget"
+        mandate = None
+
+    query = str(_get("query", "q") or "").strip()
+    candidates = Listing.objects.filter(
+        status=Listing.Status.ACTIVE, price_uqor__gt=0
+    ).exclude(seller=participant)
+    if query:
+        candidates = candidates.filter(
+            Q(title__icontains=query) | Q(description__icontains=query)
+        )
+    candidates = list(
+        candidates.select_related("seller", "category").order_by("price_uqor", "on_chain_id")[:10]
+    )
+
+    out = []
+    for listing in candidates:
+        price_qor = int(listing.price_uqor or 0) / 1_000_000
+        caps = tool_check_mandate("purchase", price_qor, wallet=wallet)
+        out.append({
+            "listing_id": listing.on_chain_id,
+            "title": listing.title or f"Listing #{listing.on_chain_id}",
+            "price_qor": price_qor,
+            "price_uqor": int(listing.price_uqor or 0),
+            "seller_short": (listing.seller.evm_address or "")[:10] + "…",
+            "seller_evm": listing.seller.evm_address,
+            "delivery_type": listing.delivery_type or "digital",
+            "quantity": int(listing.quantity or 1),
+            "within_caps": bool(caps.get("within_caps")),
+            "caps_reason": None if caps.get("within_caps") else caps.get("reason"),
+            "detail_url": f"/marketplace/{listing.on_chain_id}/",
+            "has_metadata_hash": bool(listing.metadata_hash and str(listing.metadata_hash).startswith("0x") and len(str(listing.metadata_hash)) == 66),
+        })
+
+    response = {
+        "ok": True,
+        "wallet": wallet,
+        "query": query,
+        "candidates": out,
+        "participant": {
+            "id": participant.pk, "display_name": participant.display_name,
+        },
+    }
+    if mandate is not None:
+        response["mandate"] = {
+            "id": mandate.pk,
+            "per_tx_qor": int(mandate.per_tx_limit_uqor) / 1_000_000,
+            "daily_qor": int(mandate.daily_limit_uqor) / 1_000_000,
+            "daily_spent_qor": _daily_spend_uqor(mandate) / 1_000_000,
+            "autopilot_allowed": bool(mandate.autopilot_allowed),
+            "expires_at": mandate.expires_at.isoformat(),
+        }
+    else:
+        response["mandate"] = None
+        response["budget_required"] = mandate_error or "no active mandate — set a budget to enable buying"
+    return JsonResponse(response)
+
+
+@require_POST
+def ai_buyer_prepare(request):
+    """AI Buyer trial, step 2: prepare the purchase for the judge's wallet.
+
+    Re-checks mandate + caps + on-chain listing state, then returns the
+    exact native-lane call for QoreX to sign — and nothing else. A
+    PLANNED AgentAction is recorded so the daily cap cannot be bypassed
+    before the judge signs. It never signs or moves funds.
+    POST JSON: {listing_id}
+    """
+    import time
+
+    from integrations.qorechain.client import get_network
+    from apps.ai.models import AgentAction, SellerAgentMandate
+    from apps.ai.services.tools import _active_mandate, tool_check_mandate
+    from apps.marketplace.models import Listing
+
+    participant = _participant_for(request)
+    if not participant:
+        return JsonResponse({"error": "connect your wallet first"}, status=401)
+
+    data = _parse_json_body(request)
+    if not data and request.POST:
+        data = dict(request.POST)
+    try:
+        listing_id = int(data.get("listing_id"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "listing_id is required"}, status=400)
+
+    wallet = (request.session.get("wallet_account") or {}).get("evm", "")
+    listing = Listing.objects.filter(on_chain_id=listing_id).first()
+    if listing is None:
+        return JsonResponse({"error": "listing not found"}, status=404)
+    if listing.seller_id == participant.id:
+        return JsonResponse({"error": "cannot buy your own listing"}, status=403)
+
+    mandate = _active_mandate(wallet)
+    if mandate is None:
+        return JsonResponse({"error": "no active mandate — set a budget first"}, status=402)
+    if mandate.expires_at < timezone.now():
+        return JsonResponse({"error": "mandate expired — set a new budget"}, status=402)
+
+    asking_uqor = int(listing.price_uqor or 0)
+    ask_price_qor = asking_uqor / 1_000_000
+    caps = tool_check_mandate("purchase", ask_price_qor, wallet=wallet)
+    if not caps.get("within_caps"):
+        return JsonResponse({"error": caps.get("reason") or "outside mandate caps"}, status=402)
+
+    # On-chain truth check (DB rows lag EVM-lane sales): the listing must
+    # still be ACTIVE according to the contract.
+    try:
+        from integrations.qorechain.contracts import artifact_path, contract_address
+        from integrations.qorechain.contracts_base import load_abi, make_contract
+        from integrations.qorechain.client import get_evm_client
+
+        w3 = get_evm_client()
+        market_addr = contract_address("SweeftMarketplace")
+        if not market_addr:
+            raise RuntimeError("SWEEFT_MARKETPLACE_ADDRESS not configured")
+        market = make_contract(w3, market_addr, load_abi(artifact_path("SweeftMarketplace")))
+        on_chain = market.functions.getListing(listing_id).call()
+        if int(on_chain[3]) != 1:  # 1 = Active
+            # Correct the stale row so the picker doesn't keep offering it.
+            listing.status = Listing.Status.SOLD if int(on_chain[3]) == 2 else Listing.Status.CANCELLED
+            listing.save(update_fields=["status"])
+            return JsonResponse(
+                {"error": f"listing {listing_id} is no longer active on chain (status {on_chain[3]})"},
+                status=409,
+            )
+    except JsonResponse:
+        raise
+    except Exception as exc:  # noqa: BLE001 — chain read failure is a refusal, not a 500
+        return JsonResponse({"error": f"on-chain listing check failed: {exc}"}, status=502)
+
+    # Prefer a usable seller-signed quote (purchaseWithQuote at a discount)
+    # when the seller agent has signed one for this buyer; otherwise plain
+    # purchase at the asking price.
+    fn = "purchase"
+    args_list: list = []
+    value_qor = ask_price_qor
+    value_wei = asking_uqor * 10**12
+    quote: dict = {"used": False}
+    seller_mandate = (
+        SellerAgentMandate.objects.filter(
+            listing=listing, seller=listing.seller,
+            state=SellerAgentMandate.State.ACTIVE,
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if seller_mandate is not None and seller_mandate.quote_signature_hex:
+        from .services.seller_agent import build_quote
+
+        prospect = build_quote(listing, wallet, asking_uqor)
+        if prospect.get("ok") and seller_mandate.quote_message_hex == prospect.get("message_hex"):
+            # Re-check caps at the negotiated/desk price too.
+            qcaps = tool_check_mandate(
+                "purchase", int(prospect["price_uqor"]) / 1_000_000, wallet=wallet
+            )
+            if qcaps.get("within_caps"):
+                fn = "purchaseWithQuote"
+                nonce = int(market.functions.quoteNonce(listing_id, w3.to_checksum_address(wallet)).call())
+                message = bytes(
+                    market.functions.buildQuoteMessage(
+                        listing_id, w3.to_checksum_address(wallet),
+                        int(prospect["price_uqor"]) * 10**12, int(prospect["expires_at"]), nonce,
+                    ).call()
+                )
+                args_list = [
+                    listing_id,
+                    int(time.time()) + 7 * 86400,
+                    str(int(prospect["price_uqor"]) * 10**12),
+                    int(prospect["expires_at"]),
+                    "0x" + prospect["signature_hex"],
+                ]
+                value_qor = int(prospect["price_uqor"]) / 1_000_000
+                value_wei = int(prospect["price_uqor"]) * 10**12
+                quote = {"used": True, "price_qor": value_qor, "nonce": nonce}
+    if fn == "purchase":
+        meta_hash = str(listing.metadata_hash or "")
+        if not meta_hash.startswith("0x") or len(meta_hash) != 66:
+            return JsonResponse(
+                {"error": "listing has no on-chain metadata hash to pin — cannot be bought safely"},
+                status=400,
+            )
+        args_list = [
+            listing_id,
+            int(time.time()) + 7 * 86400,
+            str(value_wei),  # string: >js safe-int range
+            meta_hash,
+        ]
+
+    amount_uqor = value_wei // 10**12
+    action = AgentAction.objects.create(
+        mandate=mandate,
+        action="ai_buyer.prepare",
+        payload={"amount_uqor": amount_uqor, "listing_id": listing_id, "fn": fn},
+        outcome=AgentAction.Outcome.PLANNED,
+        detail=f"AI buyer trial prepared listing #{listing_id} via {fn}",
+    )
+
+    network = get_network()
+    return JsonResponse({
+        "ok": True,
+        "action_id": action.pk,
+        "spec": {
+            "to": market_addr,
+            "fn": fn,
+            "args": args_list,
+            "value_qor": str(round(value_qor, 6)),
+            "contract": "SweeftMarketplace",
+            "memo": f"AI buyer purchase #{listing_id} (mandate #{mandate.pk})",
+        },
+        "checks": {
+            "mandate_id": mandate.pk,
+            "within_caps": True,
+            "on_chain_status": "Active",
+            "quote": quote,
+            "network": network.chain_id,
+        },
+    })
+
+
+@require_POST
+def ai_buyer_confirm(request):
+    """AI Buyer trial, step 3: record the judge's signed tx hash.
+
+    POST JSON: {action_id, tx_hash} — marks the PLANNED action EXECUTED so
+    daily-cap accounting matches reality. Nothing is moved here; the tx
+    already happened in the judge's wallet.
+    """
+    import re
+
+    from apps.ai.models import AgentAction
+
+    participant = _participant_for(request)
+    if not participant:
+        return JsonResponse({"error": "connect your wallet first"}, status=401)
+    data = _parse_json_body(request)
+    if not data and request.POST:
+        data = dict(request.POST)
+    try:
+        action_id = int(data.get("action_id"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "action_id is required"}, status=400)
+    tx_hash = str(data.get("tx_hash") or "").strip().lower()
+    if not re.fullmatch(r"(0x)?[0-9a-f]{64}", tx_hash):
+        return JsonResponse({"error": "tx_hash must be a 64-char hex hash"}, status=400)
+    if not tx_hash.startswith("0x"):
+        tx_hash = "0x" + tx_hash
+
+    action = (
+        AgentAction.objects.filter(pk=action_id, mandate__owner=participant).first()
+    )
+    if action is None:
+        return JsonResponse({"error": "action not found"}, status=404)
+    action.outcome = AgentAction.Outcome.EXECUTED
+    action.tx_hash = tx_hash
+    action.save(update_fields=["outcome", "tx_hash"])
+    return JsonResponse({
+        "ok": True,
+        "action_id": action.pk,
+        "tx_hash": tx_hash,
+        "proof_url": f"/proof/tx/{tx_hash}/",
+        "verify_url": f"/verify/?tx={tx_hash}",
+    })
 
 
 @require_GET

@@ -29,6 +29,31 @@ def _limited(request) -> bool:
     return is_rate_limited(f"api-v1:{request.path}", request, 5)
 
 
+def integrate_view(request):
+    """Developer hub: integrations live in the product, not just in docs."""
+    from django.shortcuts import render
+
+    base = request.build_absolute_uri("/api/v1/")
+    return render(
+        request,
+        "api/integrate.html",
+        {
+            "api_base": base,
+            "network_name": os.getenv("QORECHAIN_NETWORK", "testnet"),
+            "chain_id": os.getenv("QORECHAIN_CHAIN_ID", "qorechain-diana"),
+            "evm_chain_id": os.getenv("QORECHAIN_EVM_CHAIN_ID", "9800"),
+            "rest_url": os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host").strip(),
+            "evm_rpc_url": os.getenv("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host").strip(),
+            "explorer_url": os.getenv("QORECHAIN_EXPLORER_URL", "https://explore.qore.network").strip(),
+            "vault_address": os.getenv("SWEEFT_VAULT_ADDRESS", ""),
+            "marketplace_address": os.getenv("SWEEFT_MARKETPLACE_ADDRESS", ""),
+            "registry_address": os.getenv("SWEEFT_ORACLE_REGISTRY_ADDRESS", ""),
+            "board_address": os.getenv("SWEEFT_DISPUTE_BOARD_ADDRESS", ""),
+            "dao_address": os.getenv("SWEEFT_DAO2_ADDRESS", ""),
+        },
+    )
+
+
 def _qor(uqor) -> str:
     return f"{int(uqor) / 1_000_000:.6f}".rstrip("0").rstrip(".") or "0"
 

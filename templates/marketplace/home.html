@@ -80,6 +80,38 @@
     {% include "components/ai_chat.html" %}
 </section>
 
+    {% if wallet_attached %}
+    {# ---- Judge trial: AI Buyer (budget → finds → you sign) ---- #}
+    <section id="ai-buyer-trial" class="border-t border-line mt-8 py-10">
+        <div class="flex flex-col gap-5 max-w-[640px] mb-6">
+            <h2 class="font-serif text-[30px] leading-[1.06] lg:text-[38px]">Try the AI buyer — your budget, your wallet</h2>
+            <p class="text-[16px] leading-[24px]">Tell it what to find within a budget you set. The AI searches real listings and checks your mandate; <strong>you sign the purchase in your wallet</strong> and the AI never touches your funds.</p>
+        </div>
+        <div class="rounded-xl border border-line bg-black/60 p-6 grid gap-4">
+            <div class="grid gap-4 sm:grid-cols-3">
+                <div>
+                    <label class="label" for="ai-buyer-pertx">Per-tx cap (QOR)</label>
+                    <input id="ai-buyer-pertx" type="number" step="0.01" min="0.01" value="0.20" class="input input-sm">
+                </div>
+                <div>
+                    <label class="label" for="ai-buyer-daily">Daily cap (QOR)</label>
+                    <input id="ai-buyer-daily" type="number" step="0.01" min="0.01" value="0.50" class="input input-sm">
+                </div>
+                <div>
+                    <label class="label" for="ai-buyer-query">What should it find?</label>
+                    <input id="ai-buyer-query" type="text" placeholder="e.g. lamp, chair, desk" class="input input-sm">
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-3">
+                <button id="ai-buyer-find" class="btn btn-accent press">Set budget &amp; find items</button>
+                <span class="text-xs text-muted self-center">Budget is a mandate only you can set; the AI can never spend outside it, and the final purchase is always wallet-signed.</span>
+            </div>
+            <div id="ai-buyer-results" class="grid gap-3"></div>
+            <p id="ai-buyer-status" class="text-[13px] text-muted" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+    {% endif %}
+
 {# ---- Story: Fund, Ship, Attest, Release ---- #}
 <section aria-labelledby="story-title" class="border-t border-line mt-8 py-10 sm:py-12">
     <div class="flex flex-col gap-5 max-w-[640px]">
@@ -254,6 +286,99 @@
                 demoStatus.textContent = "Demo failed: " + (err.message || err);
             } finally {
                 demoBtn.disabled = false;
+            }
+        });
+    }
+
+    // AI Buyer trial — budget -> find candidates -> wallet-signed spec -> proof.
+    // All moves are server-checked (mandate + chain status); the buyer's QoreX
+    // signature is the only thing that spends.
+    var buyerFind = document.getElementById("ai-buyer-find");
+    var buyerResults = document.getElementById("ai-buyer-results");
+    var buyerStatus = document.getElementById("ai-buyer-status");
+    function buyerJson(url, body) {
+        return fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content },
+            body: JSON.stringify(body || {}),
+        }).then(async (r) => {
+            var data = await r.json().catch(() => ({}));
+            if (!r.ok || data.error) throw new Error(data.error || ("request failed (" + r.status + ")"));
+            return data;
+        });
+    }
+    async function buyerBuy(candidateId, btn) {
+        btn.disabled = true;
+        btn.textContent = "Preparing…";
+        try {
+            var data = await buyerJson("/api/ai/ai-buyer/prepare/", { listing_id: candidateId });
+            var spec = data.spec;
+            btn.textContent = "Confirm in your wallet…";
+            var tx = await window.SweeftWallet.sendNativeBySpec(
+                spec.to, spec.fn, spec.args,
+                { contract: spec.contract, valueQor: spec.value_qor, memo: spec.memo }
+            );
+            void broadcastSync();
+            var done = await buyerJson("/api/ai/ai-buyer/confirm/", { action_id: data.action_id, tx_hash: tx });
+            buyerStatus.innerHTML = "Bought. Receipt: <a class='underline' href='" + done.proof_url + "'>tx proof</a> · <a class='underline' href='" + done.verify_url + "'>PQ verify</a>";
+        } catch (err) {
+            buyerStatus.textContent = "Purchase did not complete: " + (err.message || err);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Buy (wallet signs)";
+        }
+    }
+    function broadcastSync() {
+        return fetch("/api/indexer/sync/", {
+            method: "POST",
+            headers: { "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content },
+        }).catch(() => {});
+    }
+    if (buyerFind && buyerResults && buyerStatus) {
+        buyerFind.addEventListener("click", async function () {
+            buyerFind.disabled = true;
+            buyerStatus.textContent = "Searching real listings under your caps…";
+            buyerResults.innerHTML = "";
+            try {
+                var data = await buyerJson("/api/ai/ai-buyer/find/", {
+                    query: document.getElementById("ai-buyer-query").value.trim(),
+                    per_tx_qor: document.getElementById("ai-buyer-pertx").value,
+                    daily_qor: document.getElementById("ai-buyer-daily").value,
+                });
+                var mandate = data.mandate;
+                buyerStatus.textContent = mandate
+                    ? "Mandate #" + mandate.id + " active: " + mandate.per_tx_qor + " QOR/tx, " + mandate.daily_qor + " QOR/day (spent " + mandate.daily_spent_qor + ")."
+                    : (data.budget_required || "No candidates.");
+                if (!data.candidates || !data.candidates.length) {
+                    buyerStatus.textContent += " No active listings match — try a broader word or higher caps.";
+                    return;
+                }
+                data.candidates.forEach(function (c) {
+                    var card = document.createElement("div");
+                    card.className = "rounded-xl border border-line bg-black/40 p-4 flex flex-wrap items-center gap-3";
+                    var left = document.createElement("div");
+                    left.className = "flex-1 min-w-[200px]";
+                    left.innerHTML = "<div class='font-semibold'>" + c.title + "</div><div class='text-[12px] text-muted'>#" + c.listing_id + " · " + c.price_qor + " QOR · seller " + c.seller_short + " · " + c.delivery_type + "</div>";
+                    if (!c.has_metadata_hash) left.innerHTML += "<div class='text-[12px] text-muted'>No on-chain metadata hash — cannot pin terms, so purchase is unavailable.</div>";
+                    card.appendChild(left);
+                    var btn = document.createElement("button");
+                    btn.className = "btn btn-accent press";
+                    btn.textContent = c.within_caps && c.has_metadata_hash ? "Buy (wallet signs)" : "Outside caps / unusable";
+                    btn.disabled = !(c.within_caps && c.has_metadata_hash);
+                    btn.title = c.caps_reason || "";
+                    btn.addEventListener("click", function () { buyerBuy(c.listing_id, btn); });
+                    card.appendChild(btn);
+                    var detail = document.createElement("a");
+                    detail.href = c.detail_url;
+                    detail.className = "text-[13px] underline";
+                    detail.textContent = "Details";
+                    card.appendChild(detail);
+                    buyerResults.appendChild(card);
+                });
+            } catch (err) {
+                buyerStatus.textContent = "Find failed: " + (err.message || err);
+            } finally {
+                buyerFind.disabled = false;
             }
         });
     }
