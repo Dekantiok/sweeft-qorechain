@@ -596,6 +596,26 @@ def ai_buyer_prepare(request):
         _os.getenv("SWEEFT_MARKETPLACE_DEPOSIT_FACTORY_ADDRESS", "")
         or "0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c"
     )
+    meta_hash = str(listing.metadata_hash or "")
+    if not meta_hash.startswith("0x") or len(meta_hash) != 66:
+        return JsonResponse(
+            {"error": "listing has no on-chain metadata hash to pin — cannot be bought safely"},
+            status=400,
+        )
+    raw_meta_hash = on_chain[5]
+    if isinstance(raw_meta_hash, (bytes, bytearray)):
+        chain_meta_hash = "0x" + bytes(raw_meta_hash).hex()
+    elif isinstance(raw_meta_hash, str):
+        chain_meta_hash = (
+            raw_meta_hash if raw_meta_hash.startswith("0x") else "0x" + raw_meta_hash
+        )
+    else:
+        chain_meta_hash = "0x" + bytes(raw_meta_hash).hex()
+    if meta_hash.lower() != chain_meta_hash.lower():
+        return JsonResponse(
+            {"error": "listing metadata changed on chain since review — refresh before buying"},
+            status=409,
+        )
     seller_mandate = (
         SellerAgentMandate.objects.filter(
             listing=listing, seller=listing.seller,
@@ -627,18 +647,13 @@ def ai_buyer_prepare(request):
                     int(time.time()) + 7 * 86400,
                     str(int(prospect["price_uqor"]) * 10**12),
                     int(prospect["expires_at"]),
+                    meta_hash,
                     "0x" + prospect["signature_hex"],
                 ]
                 value_qor = int(prospect["price_uqor"]) / 1_000_000
                 value_wei = int(prospect["price_uqor"]) * 10**12
                 quote = {"used": True, "price_qor": value_qor, "nonce": nonce}
     if fn == "purchaseFromDeposit":
-        meta_hash = str(listing.metadata_hash or "")
-        if not meta_hash.startswith("0x") or len(meta_hash) != 66:
-            return JsonResponse(
-                {"error": "listing has no on-chain metadata hash to pin — cannot be bought safely"},
-                status=400,
-            )
         args_list = [
             listing_id,
             int(time.time()) + 7 * 86400,
@@ -679,13 +694,79 @@ def ai_buyer_prepare(request):
     })
 
 
+def _tx_verification_error(tx_hash: str, participant: Participant) -> str | None:
+    """Return why `tx_hash` cannot be credited to this wallet, or None.
+
+    The judge's browser signs on the native (Cosmos) lane, whose hashes are
+    bare hex; EVM-lane fallbacks are ``0x``-prefixed. Try the native record
+    first, then the EVM receipt. A tx must exist, have succeeded, and have
+    been sent by the connected account before daily-cap accounting trusts it.
+    """
+    import requests
+
+    from integrations.qorechain.client import get_network
+
+    network = get_network()
+    bare_hash = tx_hash[2:] if tx_hash.startswith("0x") else tx_hash
+    native_error = ""
+    try:
+        response = requests.get(
+            f"{network.rest_url}/cosmos/tx/v1beta1/txs/{bare_hash}", timeout=15
+        )
+        if response.status_code == 200:
+            payload = response.json()
+            tx_response = payload.get("tx_response") or {}
+            code = int(tx_response.get("code", 0))
+            if code != 0:
+                return f"transaction failed on chain (code {code})"
+            messages = (
+                ((tx_response.get("tx") or {}).get("body") or {}).get("messages") or []
+            )
+            senders = {
+                str(m.get("sender") or m.get("from_address") or "").lower()
+                for m in messages
+            }
+            senders.discard("")
+            if senders and participant.qor_address:
+                if participant.qor_address.lower() not in senders:
+                    return "transaction was not sent by your wallet"
+            return None
+        native_error = f"HTTP {response.status_code}"
+    except requests.RequestException as exc:
+        native_error = str(exc)[:160]
+    except (TypeError, ValueError) as exc:
+        native_error = str(exc)[:160]
+
+    # EVM lane (payable/legacy or a wallet that used MetaMask instead of QoreX).
+    try:
+        from integrations.qorechain.client import get_evm_client
+
+        w3 = get_evm_client()
+        evm_hash = tx_hash if tx_hash.startswith("0x") else "0x" + tx_hash
+        tx = w3.eth.get_transaction(evm_hash)
+        receipt = w3.eth.get_transaction_receipt(evm_hash)
+        if not tx or not receipt:
+            return "transaction not found on chain"
+        if int(receipt["status"]) != 1:
+            return "transaction reverted on chain"
+        sender = str(tx.get("from") or "").lower()
+        if sender and participant.evm_address and sender != participant.evm_address.lower():
+            return "transaction was not sent by your wallet"
+        return None
+    except Exception as exc:  # noqa: BLE001 — any read failure is unverifiable
+        if native_error:
+            return f"transaction could not be verified: {native_error}"
+        return f"transaction not found on chain ({str(exc)[:120]})"
+
+
 @require_POST
 def ai_buyer_confirm(request):
     """AI Buyer trial, step 3: record the judge's signed tx hash.
 
     POST JSON: {action_id, tx_hash} — marks the PLANNED action EXECUTED so
     daily-cap accounting matches reality. Nothing is moved here; the tx
-    already happened in the judge's wallet.
+    already happened in the judge's wallet. The hash is checked against the
+    chain (existence, success, sender) before it can consume daily budget.
     """
     import re
 
@@ -704,14 +785,17 @@ def ai_buyer_confirm(request):
     tx_hash = str(data.get("tx_hash") or "").strip().lower()
     if not re.fullmatch(r"(0x)?[0-9a-f]{64}", tx_hash):
         return JsonResponse({"error": "tx_hash must be a 64-char hex hash"}, status=400)
-    if not tx_hash.startswith("0x"):
-        tx_hash = "0x" + tx_hash
 
     action = (
         AgentAction.objects.filter(pk=action_id, mandate__owner=participant).first()
     )
     if action is None:
         return JsonResponse({"error": "action not found"}, status=404)
+    if action.outcome != AgentAction.Outcome.PLANNED:
+        return JsonResponse({"error": "action was already confirmed"}, status=409)
+    problem = _tx_verification_error(tx_hash, participant)
+    if problem:
+        return JsonResponse({"error": problem}, status=409)
     action.outcome = AgentAction.Outcome.EXECUTED
     action.tx_hash = tx_hash
     action.save(update_fields=["outcome", "tx_hash"])

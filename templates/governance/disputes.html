@@ -223,18 +223,14 @@ const BOARD = "{{ board_address }}"; // native lane: server ABI-encodes the boar
 const BOARD_FACTORY = "{{ board_factory_address }}"; // v11 deposit vault factory
 const STAKE_WEI = BigInt("{{ board_state.min_stake_wei|default:0 }}");
 
-/** Exact wei (BigInt) → QOR decimal string for valueQor. Native funds are
- *  whole uqor; round up so minimums/bonds (checked with >=) stay satisfied
- *  while exact payments (purchase/escrow) are already whole uqor. */
-function weiToQor(wei) {
+/** Exact wei (BigInt) → whole uqor string; round up so bond minimums
+ *  (checked with >= on-chain) stay satisfied. */
+function weiToUqor(wei) {
     if (wei <= 0n) return "0";
-    const uqor = (wei + 1000000000000n - 1n) / 1000000000000n; // ceil to uqor
-    const whole = uqor / 1000000n;
-    const frac = (uqor % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
-    return frac ? `${whole}.${frac}` : `${whole}`;
+    return ((wei + 1000000000000n - 1n) / 1000000000000n).toString();
 }
 
-/** data-action → {fn, args(disputeId), valueQor?} — native only. */
+/** data-action → {fn, args(disputeId)} — native only. */
 const ACTIONS = {
     "select-panel": (id) => ["selectPanel", [id]],
     "vote-release": (id) => ["castVote", [id, true]],
@@ -242,17 +238,17 @@ const ACTIONS = {
     "resolve-expired": (id) => ["resolveExpired", [id]],
     "finalize": (id) => ["finalize", [id]],
     "draw-appeal-panel": (id) => ["drawAppealPanel", [id]],
-    "appeal": (id, bondWei) => ["appeal", [id], weiToQor(bondWei)],
+    "appeal": (id) => ["appealFromDeposit", [id]],
     "appeal-vote-release": (id) => ["castAppealVote", [id, true]],
     "appeal-vote-refund": (id) => ["castAppealVote", [id, false]],
     "resolve-appeal-expired": (id) => ["resolveAppealExpired", [id]],
     "claim": (id) => ["claimReward", [id]],
 };
 
-async function nativeTx(fn, args, valueQor) {
-    const opts = { contract: "SweeftDisputeBoard", memo: fn };
-    if (valueQor && valueQor !== "0") opts.valueQor = valueQor;
-    return window.SweeftWallet.sendNativeBySpec(BOARD, fn, args, opts);
+async function nativeTx(fn, args) {
+    return window.SweeftWallet.sendNativeBySpec(
+        BOARD, fn, args, { contract: "SweeftDisputeBoard", memo: fn },
+    );
 }
 
 function stakeStatus(msg, isErr) {
@@ -309,9 +305,25 @@ document.querySelectorAll(".dispute-action").forEach((button) => {
         try {
             const spec = ACTIONS[action];
             if (!spec) throw new Error("unknown dispute action: " + action);
-            const [fn, args, valueQor] = spec(disputeId, BigInt(button.dataset.bondWei || 0));
-            status.textContent = "Confirm in your wallet…";
-            const hash = await nativeTx(fn, args, valueQor);
+            const [fn, args] = spec(disputeId, BigInt(button.dataset.bondWei || 0));
+            let hash;
+            if (action === "appeal") {
+                if (!/^0x[0-9a-fA-F]{40}$/.test(BOARD_FACTORY)) {
+                    throw new Error("Board deposit factory is not configured; cannot fund the appeal natively.");
+                }
+                status.textContent = "Funding the appeal bond from your deposit vault — confirm in your wallet…";
+                const result = await window.SweeftWallet.depositAndAct(
+                    BOARD_FACTORY, BOARD, fn, args,
+                    {
+                        contract: "SweeftDisputeBoard",
+                        amountUqor: weiToUqor(BigInt(button.dataset.bondWei || 0)),
+                    },
+                );
+                hash = result.spendTx;
+            } else {
+                status.textContent = "Confirm in your wallet…";
+                hash = await nativeTx(fn, args);
+            }
             status.textContent = "Submitted: " + hash;
             setTimeout(() => location.reload(), 5000);
         } catch (err) {

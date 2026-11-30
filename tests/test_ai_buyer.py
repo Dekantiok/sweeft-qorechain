@@ -202,17 +202,46 @@ class AiBuyerTests(TestCase):
             payload={"amount_uqor": 50_000},
             outcome=AgentAction.Outcome.PLANNED,
         )
-        r = self.client.post(
-            "/api/ai/ai-buyer/confirm/",
-            data=json.dumps(
-                {"action_id": action.pk, "tx_hash": "0x" + "aa" * 32}
-            ),
-            content_type="application/json",
-        )
+        with mock.patch("apps.ai.views._tx_verification_error", return_value=None):
+            r = self.client.post(
+                "/api/ai/ai-buyer/confirm/",
+                data=json.dumps(
+                    {"action_id": action.pk, "tx_hash": "0x" + "aa" * 32}
+                ),
+                content_type="application/json",
+            )
         self.assertEqual(r.status_code, 200, r.content.decode()[:300])
         action.refresh_from_db()
         self.assertEqual(action.outcome, AgentAction.Outcome.EXECUTED)
         self.assertTrue(r.json()["proof_url"].startswith("/proof/tx/"))
+
+    def test_confirm_rejects_unverified_tx(self):
+        Mandate.objects.create(
+            owner=self.buyer, per_tx_limit_uqor=1_000_000,
+            daily_limit_uqor=5_000_000, state=Mandate.State.ACTIVE,
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+        action = AgentAction.objects.create(
+            mandate=Mandate.objects.get(owner=self.buyer),
+            action="ai_buyer.prepare",
+            payload={"amount_uqor": 50_000},
+            outcome=AgentAction.Outcome.PLANNED,
+        )
+        with mock.patch(
+            "apps.ai.views._tx_verification_error",
+            return_value="transaction not found on chain",
+        ):
+            r = self.client.post(
+                "/api/ai/ai-buyer/confirm/",
+                data=json.dumps(
+                    {"action_id": action.pk, "tx_hash": "0x" + "ab" * 32}
+                ),
+                content_type="application/json",
+            )
+        self.assertEqual(r.status_code, 409)
+        action.refresh_from_db()
+        self.assertEqual(action.outcome, AgentAction.Outcome.PLANNED)
+        self.assertEqual(action.tx_hash, "")
 
     def test_integrate_page_renders(self):
         r = self.client.get("/integrate/")
@@ -233,7 +262,7 @@ class AiBuyerTests(TestCase):
         second = Listing.objects.create(
             on_chain_id=80, seller=self.seller, title="Second lamp",
             price_uqor=50_000, status=Listing.Status.ACTIVE,
-            metadata_hash="0x" + "ab" * 32,
+            metadata_hash="0x" + "cd" * 32,  # matches the mocked on-chain hash
         )
         w3, market = self._active_listing_mock(status=1)
 
@@ -250,13 +279,14 @@ class AiBuyerTests(TestCase):
                 )
             self.assertEqual(r.status_code, 200, r.content.decode()[:300])
             prep = r.json()
-            r2 = self.client.post(
-                "/api/ai/ai-buyer/confirm/",
-                data=json.dumps(
-                    {"action_id": prep["action_id"], "tx_hash": "0x" + "bb" * 32}
-                ),
-                content_type="application/json",
-            )
+            with mock.patch("apps.ai.views._tx_verification_error", return_value=None):
+                r2 = self.client.post(
+                    "/api/ai/ai-buyer/confirm/",
+                    data=json.dumps(
+                        {"action_id": prep["action_id"], "tx_hash": "0x" + "bb" * 32}
+                    ),
+                    content_type="application/json",
+                )
             self.assertEqual(r2.status_code, 200, r2.content.decode()[:300])
             return r2.json()
 

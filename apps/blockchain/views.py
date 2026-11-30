@@ -26,7 +26,7 @@ _RATE_LIMIT_SECONDS = 30
 # ---------------------------------------------------------------------------
 
 _AUTO_SYNC_COOLDOWN_SECONDS = 60
-_auto_sync_last_run = 0.0
+_AUTO_SYNC_CACHE_KEY = "sweeft:autosync:last"
 
 
 def _do_auto_sync() -> None:
@@ -55,16 +55,18 @@ def maybe_auto_sync() -> None:
     """
     import sys
     import threading
-    import time
+
+    from django.core.cache import cache
 
     # Never spawn sync threads under the Django test runner — they would race
     # TestCase's atomic fixtures on IndexerCursor rows.
     if sys.argv and sys.argv[0].endswith(("tests", "tests.py", "test")) or any("test" in a for a in sys.argv[1:]):
         return
-    global _auto_sync_last_run
-    if _auto_sync_last_run and (time.time() - _auto_sync_last_run) < _AUTO_SYNC_COOLDOWN_SECONDS:
+    # Shared across workers when the deployment configures Redis/Memcached;
+    # per-process locmem still prevents this worker from spawning duplicates.
+    # add() is atomic, so only one worker wins each cooldown window.
+    if not cache.add(_AUTO_SYNC_CACHE_KEY, 1, _AUTO_SYNC_COOLDOWN_SECONDS):
         return
-    _auto_sync_last_run = time.time()
     threading.Thread(target=_do_auto_sync, daemon=True, name="sweeft-auto-sync").start()
 
 

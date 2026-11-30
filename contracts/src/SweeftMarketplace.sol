@@ -283,12 +283,15 @@ contract SweeftMarketplace {
     /// @param deliveryDeadline unix seconds; must satisfy the vault's window
     /// @param quotePrice the seller-quoted price (must be <= listing price)
     /// @param expiresAt unix seconds after which the quote is invalid
+    /// @param expectedMetadataHash metadata hash the buyer reviewed; must
+    ///        still match the listing at settlement
     /// @param signature seller's ML-DSA-87 signature over buildQuoteMessage(...)
     function purchaseWithQuote(
         uint256 listingId,
         uint64 deliveryDeadline,
         uint256 quotePrice,
         uint64 expiresAt,
+        bytes32 expectedMetadataHash,
         bytes calldata signature
     ) external payable returns (uint256 escrowId) {
         Listing storage listing = listings[listingId];
@@ -297,6 +300,7 @@ contract SweeftMarketplace {
         if (msg.sender == listing.seller) revert InvalidBuyer();
         if (quotePrice == 0) revert InvalidPrice();
         if (quotePrice > listing.price) revert PriceAboveMax();
+        if (listing.metadataHash != expectedMetadataHash) revert MetadataMismatch();
         if (msg.value != quotePrice) revert WrongPayment();
         if (expiresAt <= block.timestamp) revert QuoteExpired();
 
@@ -401,6 +405,7 @@ contract SweeftMarketplace {
         uint64 deliveryDeadline,
         uint256 quotePrice,
         uint64 expiresAt,
+        bytes32 expectedMetadataHash,
         bytes calldata signature
     ) external returns (uint256 escrowId) {
         Listing storage listing = listings[listingId];
@@ -409,6 +414,7 @@ contract SweeftMarketplace {
         if (msg.sender == listing.seller) revert InvalidBuyer();
         if (quotePrice == 0) revert InvalidPrice();
         if (quotePrice > listing.price) revert PriceAboveMax();
+        if (listing.metadataHash != expectedMetadataHash) revert MetadataMismatch();
         if (depositCredits[msg.sender] < quotePrice) revert WrongPayment();
         if (expiresAt <= block.timestamp) revert QuoteExpired();
 

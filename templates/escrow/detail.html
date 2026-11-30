@@ -441,19 +441,10 @@ releaseButton?.addEventListener("click", async () => {
 const disputeButton = document.getElementById("dispute-button");
 const disputeStatus = document.getElementById("dispute-status");
 const BOARD = "{{ dispute_board_address }}";
+const BOARD_FACTORY = "{{ board_factory_address }}"; // v11 personal deposit vaults
 
 // --- Order actions: seller marks delivered, buyer confirms receipt ---
 const VAULT_ADDRESS = "{{ vault_address }}"; // native lane: server ABI-encodes vault calls
-
-/** Exact wei (BigInt) → QOR decimal string; rounds up to whole uqor so
- *  minimum bonds (checked with >= on-chain) stay satisfied. */
-function weiToQor(wei) {
-    if (wei <= 0n) return "0";
-    const uqor = (wei + 1000000000000n - 1n) / 1000000000000n;
-    const whole = uqor / 1000000n;
-    const frac = (uqor % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
-    return frac ? `${whole}.${frac}` : `${whole}`;
-}
 
 async function simpleVaultAction(fn, label, statusEl) {
     try {
@@ -579,16 +570,21 @@ document.getElementById("carrier-attest")?.addEventListener("click", async () =>
 
 disputeButton?.addEventListener("click", async () => {
     try {
-        // openDispute(uint256 escrowId), natively. The raiser bond is 1% of
-        // escrow value with a 0.1 QOR floor (computed server-side); valueQor
-        // rounds up to whole uqor so the >= bond check still passes.
-        disputeStatus.textContent = "Confirm in your wallet…";
-        const txHash = await window.SweeftWallet.sendNativeBySpec(
-            BOARD, "openDispute", [ESCROW_ID],
-            { contract: "SweeftDisputeBoard", valueQor: weiToQor(BigInt({{ dispute_bond_wei }})), memo: "openDispute" }
+        // v11 split-fund: openDisputeFromDeposit(uint256 escrowId) spends the
+        // raiser bond from credits bound out of the personal deposit vault.
+        // Payable cross-VM is rejected by the chain.
+        const bondWei = BigInt({{ dispute_bond_wei }});
+        const bondUqor = (bondWei + 1000000000000n - 1n) / 1000000000000n;
+        if (!/^0x[0-9a-fA-F]{40}$/.test(BOARD_FACTORY)) {
+            throw new Error("Board deposit factory is not configured; cannot fund the dispute natively.");
+        }
+        disputeStatus.textContent = "Funding the bond from your deposit vault — confirm in your wallet…";
+        const result = await window.SweeftWallet.depositAndAct(
+            BOARD_FACTORY, BOARD, "openDisputeFromDeposit", [String(ESCROW_ID)],
+            { contract: "SweeftDisputeBoard", amountUqor: bondUqor.toString() }
         );
         disputeStatus.textContent = "Dispute opened: a staked panel can now be drawn.";
-        console.log("dispute tx", txHash);
+        console.log("dispute tx", result.spendTx);
         setTimeout(() => location.reload(), 6000);
     } catch (err) {
         disputeStatus.textContent = "";

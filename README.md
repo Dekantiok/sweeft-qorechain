@@ -2,7 +2,7 @@
 
 [![Built on QoreChain](https://build.qorechain.io/badge/sweeft.svg)](https://build.qorechain.io/p/sweeft)
 
-[![CI](https://github.com/Dekantiok/sweeft-qorechain/actions/workflows/ci.yml/badge.svg)](#check-our-claims) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#licence) [![Tests: 198 Foundry + 119 Django](https://img.shields.io/badge/Tests-225%20Foundry%20+%20134%20Django-green)](#check-our-claims) [![Reverify: 223 checks, 0 failed](https://img.shields.io/badge/reverify-223%20passed,%200%20failed-blue)](#check-our-claims) [![QCAI audit: 78/100 MEDIUM](https://img.shields.io/badge/QCAI%20audit-78%2F100%20MEDIUM-orange)](#status-live-v10-on-diana) [![Network: QoreChain Diana testnet, EVM 9800](https://img.shields.io/badge/Network-QoreChain%20Diana%20testnet%20--%20EVM%209800-lightgrey)](#qorechain-testnet-diana)
+[![CI](https://github.com/Dekantiok/sweeft-qorechain/actions/workflows/ci.yml/badge.svg)](#check-our-claims) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#licence) [![Tests: 230 Foundry + 157 Django](https://img.shields.io/badge/Tests-230%20Foundry%20+%20157%20Django-green)](#check-our-claims) [![Reverify: 223 checks, 0 failed](https://img.shields.io/badge/reverify-223%20passed,%200%20failed-blue)](#check-our-claims) [![QCAI audit: 78/100 MEDIUM](https://img.shields.io/badge/QCAI%20audit-78%2F100%20MEDIUM-orange)](#status-live-v10-on-diana) [![Network: QoreChain Diana testnet, EVM 9800](https://img.shields.io/badge/Network-QoreChain%20Diana%20testnet%20--%20EVM%209800-lightgrey)](#qorechain-testnet-diana)
 
 **Securing the whole deal on QoreChain: where you buy/sell, how you pay/get paid, and how items are received/sent — with post-quantum proof at every leg.**
 
@@ -18,6 +18,7 @@ Sweeft is built for a problem ordinary marketplaces don't solve: they show you w
 ## Status: live v11 on Diana
 
 - **Live on Diana: v11** — deployed 30 November 2026 (`docs/deployments.md`). **Split-fund native lane**: personal deposit vaults + `bindDeposit` + non-payable twins (`stakeFromDeposit`, `purchaseFromDeposit`, `fundFromDeposit`, `proposeFromDeposit`, `castVoteFromDeposit`) so judges can test every feature with their own wallet. Seller AI reps with floor/target auto-accept negotiate discounts verified by ML-DSA-87 quote signatures on-chain (`purchaseWithQuote`). Live proof: full native vertical (create → buy → attest → confirm → PQ release → **Completed**, script `tools/e2e_vertical_v11.py`) and live demo settlement listing #2 at **0.05 QOR**, tx `0xb1ddf102d2bc65061ecfb231ce5fa3e1a023608c0c7b05c0b302a28a3aa6345b` (v10 era, still listed as proof).
+- **Source ahead of the live deployment:** both marketplace quote functions now pin the reviewed listing metadata (`expectedMetadataHash`); the live v11 addresses still expose the previous quote ABI until `SweeftMarketplace` is redeployed. Proof decoding supports both selectors, so historical links keep verifying (`docs/deployments.md`).
 - **Superseded: v10/v9/v8/v7/v6/v5** — previous live stacks (v10: seller-agent quotes; still settleable there). Full per-version addresses and E2E evidence: `docs/deployments.md`.
 - **Audit scope:** Stage 3 (78/100) v5; Stage 4 (72/100) v6; Stage 5 (72/100) patched v6; Stage 6 (72/100) v8; Stage 7 (78/100, HIGH) v9; **Stage 8 (78/100, MEDIUM) live v10**, audited 28 Nov 2026 (`docs/audit/stage-8/`, mapped in `docs/AUDIT.md`). **v11 is unaudited** — QCAI Stage 9 follows the live native E2E.
 - **Demo data:** the marketplace below is **seeded multi-actor testnet activity** (`tools/seed_marketplace_100.py`), not organic commerce. The app says so on the marketplace page ("Seeded demo — multi-actor testnet activity").
@@ -49,7 +50,7 @@ Open these on any running instance (localhost `:8001`, or the Render demo from [
 | On-chain verifier | `0x9E9745aABd5706291C0D4CA2FD2022B832a875c8`, `isVerifier = true`, `keyVersion = 1` (ML-DSA-87) | **LIVE** | `cast call` against the v11 staging registry `0x126dF3BB0bC256A0Fc5B9dD9c5b77d0152E16760` (commands in [Check our claims](#check-our-claims)). |
 | Demo Carrier | `0xd2908Fd85fc5D5141AD2Bdd3913394245236Ec41`, `isCarrier = true` | **LIVE** | `cast call $SWEEFT_VAULT_ADDRESS "isCarrier(address)(bool)" $SWEEFT_CARRIER_ADDRESS --rpc-url diana` → `true`. |
 | QCAI audit (v10) | **78/100, MEDIUM** (Stage 8, 28 Nov 2026) | **RECORDED** | `docs/audit/stage-8/QoreChain_Audit_Contract_1795867840392.pdf`; mapping in `docs/AUDIT.md`. Older stages: 78/100 (v5), 72/100 (v6–v8), 78/100 HIGH (v9) — score history in `docs/AUDIT.md`. **v11 is unaudited** (Stage 9 pending). |
-| Test suite | **225 Foundry + 134 Django**, all passing | **RECORDED** | `cd contracts && forge test` → `225 tests passed, 0 failed`; `.venv/bin/python manage.py test tests/` → `Ran 134 tests … OK`. Both run 30 Nov 2026. |
+| Test suite | **230 Foundry + 157 Django**, all passing | **RECORDED** | `cd contracts && forge test` → `230 tests passed, 0 failed`; `.venv/bin/python manage.py test tests/` → `Ran 157 tests … OK`. Both run 30 Nov 2026. |
 | Re-verification | **223 passed, 0 failed** | **RECORDED** | `.venv/bin/python tools/reverify.py` (29 Nov 2026), breakdown: 14 release_tx + 21 create_tx + 21 fund_tx + 0 refund_tx + 106 listing created_tx (104 EVM + 2 native-lane via Cosmos REST) + 56 docs hashes + 5 contract bytecode. Exit code 0. Current live/demo proofs include the native v11 vertical (see claims). |
 | Seller quote settlement | **0.05 vs 0.06 QOR** (listing #2, v10 era) | **RECORDED** | `docs/deployments.md` v10 section; tx `0xb1ddf102…` — see [Check our claims](#check-our-claims). |
 | Landing-page totals | "87 listings live · 10 escrows settled · 10.5143 QOR released on Diana" | **SEEDED** (projection) | Rendered live from the same seeded DB (`apps/marketplace/views.py`: active listings + completed escrows); totals follow the DB, treat as demo figures, not chain totals. |
@@ -150,7 +151,7 @@ History (v10 → v5) with full per-version addresses, wiring checks and E2E tabl
 | Non-carrier carrier attestation refused (status 0) | `0x531f3ba7561f669e0480f7124cebbe5a41425a998282e48d4618eb8cd92d0a66` | `/drill/` (explorer link); keeper log `docs/proofs/keeper-2026-11-23.md` |
 | Fee 2% / threshold 1 / verifier & carrier registration (v11) | — (chain reads) | `cast call $SWEEFT_VAULT_ADDRESS "feeBps()(uint256)" --rpc-url diana` → `200`; registry `threshold()` → `1`; `isVerifier($VERIFIER)` → `true`; `isCarrier($CARRIER)` → `true` |
 | Every recorded hash still valid | — | `.venv/bin/python tools/reverify.py` → **223 passed, 0 failed** (29 Nov 2026). It calls `verify_transaction()` (`apps/blockchain/services/verify.py`) for every escrow/listing hash in the DB plus docs hashes (native-lane listings are checked via Cosmos REST). |
-| Tests | — | `cd contracts && forge test` (225 pass); `.venv/bin/python manage.py test tests/` (134 pass) |
+| Tests | — | `cd contracts && forge test` (230 pass); `.venv/bin/python manage.py test tests/` (157 pass) |
 
 ## Trust model
 
@@ -167,7 +168,7 @@ History (v10 → v5) with full per-version addresses, wiring checks and E2E tabl
 - The AI agent acts only within an owner-granted mandate: Django enforces per-transaction and rolling daily caps **in code** (and refuses to spend with no active mandate), while the on-chain spending rule is the hard cap. The agent cannot release escrow, attest as an oracle, or vote in the DAO.
 - AI output is never treated as authorization; the contract independently enforces its rules. Retrieved listing text is treated as untrusted data.
 
-See `docs/AUDIT.md` for the finding-by-finding mapping (including the external review response and the v6 hardening notes) and `contracts/test/` for the regression suites (225 Foundry + 134 Django tests at the time of writing).
+See `docs/AUDIT.md` for the finding-by-finding mapping (including the external review response and the v6 hardening notes) and `contracts/test/` for the regression suites (230 Foundry + 157 Django tests at the time of writing).
 
 ## Design decision: split-fund vaults (v11)
 
@@ -307,10 +308,10 @@ Verified locally: production settings (sqlite + gunicorn) serve pages, `/static/
 | `apps/commerce/`, `apps/participants/`, `apps/reputation/`, `apps/logistics/`, `apps/notifications/` | Order model, wallets (QoreX + mobile), Cred scoring, carrier portal, alerts |
 | `integrations/qorechain/` | SDK/PQC client, native relayer, key helpers |
 | `contracts/src/` | `SweeftVault`, `SweeftMarketplace`, `SweeftOracleRegistry`, `SweeftDisputeBoard`, `SweeftDAO2` (+ legacy `SweeftDAO`) |
-| `contracts/test/` | 198 Foundry tests incl. `SweeftQDayAttacks.t.sol`, invariant suite |
+| `contracts/test/` | 230 Foundry tests incl. `SweeftQDayAttacks.t.sol`, invariant suite |
 | `contracts/script/` | `DeployStack.s.sol`, `Handover.s.sol`, `DeployV6.s.sol` (v5–v8) |
 | `tools/` | `reverify.py` (223 checks), `qday_attack_demo.py`, `e2e_*.py`, `seed_marketplace_100.py`, `qor_account.py` |
-| `tests/` | 119 Django tests |
+| `tests/` | 157 Django tests |
 | `packages/` | Reusable contracts, Python client, MCP server |
 | `docs/deployments.md` | Per-version contracts, roles, E2E evidence |
 | `docs/AUDIT.md`, `docs/audit/stage-1…8/` | Audit mappings + QCAI PDFs |

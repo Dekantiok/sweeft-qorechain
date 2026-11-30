@@ -35,11 +35,12 @@
         </div>
 
         <button id="create-escrow" class="mt-6 w-full rounded-lg bg-white px-4 py-3 font-semibold text-black shadow-none hover:bg-neutral-300 transition-colors">
-            Create + fund in wallet
+            Create escrow, then fund from deposit
         </button>
         <p class="mt-2 text-[11px] text-neutral-500">
-            Sends the exact amount with `createEscrow`: the escrow is funded in the same
-            transaction. Fees (2%) apply only on release, never on refund.
+            Creates the escrow non-payably, then moves the exact amount over the native
+            bank lane into your personal deposit vault and funds the escrow. Fees (2%)
+            apply only on release, never on refund.
         </p>
         <p id="create-status" class="mt-3 text-xs text-neutral-400"></p>
     </div>
@@ -57,6 +58,20 @@
 
 <script nonce="{{ csp_nonce }}">
 const VAULT = "{{ vault_address }}"; // native lane: server ABI-encodes createEscrow(address,address,uint64,uint256)
+const VAULT_FACTORY = "{{ vault_factory_address }}"; // v11 personal deposit vaults
+
+/** Wait until the zero-value createEscrow tx is reflected in escrowCount. */
+async function waitForEscrow(escrowId) {
+    const deadline = Date.now() + 90000;
+    for (;;) {
+        const next = await (await fetch("/api/escrow/next-id/")).json();
+        if (!next.error && Number(next.next_escrow_id) > Number(escrowId)) return;
+        if (Date.now() > deadline) {
+            throw new Error("Escrow creation not visible after 90s — check the tx before retrying.");
+        }
+        await new Promise((r) => setTimeout(r, 3000));
+    }
+}
 
 /** Parse a decimal QOR string into 18-decimal wei, exactly (no float math). */
 function qorToWei(text) {
@@ -120,22 +135,39 @@ document.getElementById("create-escrow")?.addEventListener("click", async () => 
             alert("Seller cannot be your own address.");
             return;
         }
+        if (!/^0x[0-9a-fA-F]{40}$/.test(VAULT_FACTORY)) {
+            throw new Error("Vault deposit factory is not configured; cannot fund natively.");
+        }
         status.textContent = "Reading next escrow id…";
         const next = await (await fetch("/api/escrow/next-id/")).json();
+        if (next.error) throw new Error(next.error);
         const escrowId = next.next_escrow_id;
 
-        status.textContent = "Confirm in your wallet…";
-        const hash = await window.SweeftWallet.sendNativeBySpec(
+        // v11 split-fund: payable cross-VM is rejected by the chain. Create
+        // the escrow unfunded, wait for it to exist, then bank-send into the
+        // personal vault, bind, and fund from the resulting credits.
+        status.textContent = "Confirm escrow creation in your wallet…";
+        const createTx = await window.SweeftWallet.sendNativeBySpec(
             VAULT, "createEscrow",
             [mine, seller, deadline, amountWei.toString()],
-            { contract: "SweeftVault", valueQor: amountStr, memo: "createEscrow" }
+            { contract: "SweeftVault", memo: "createEscrow" }
         );
-        status.textContent = "Created: " + hash + ": opening escrow #" + escrowId + " (indexing may take a minute)…";
-        setTimeout(() => { location.href = "/escrow/" + escrowId + "/"; }, 4000);
+        status.textContent = "Escrow #" + escrowId + " created; waiting for it to land…";
+        await waitForEscrow(escrowId);
+
+        const uqor = (amountWei + 1000000000000n - 1n) / 1000000000000n;
+        status.textContent = "Funding from your deposit vault — confirm in your wallet…";
+        const funded = await window.SweeftWallet.depositAndAct(
+            VAULT_FACTORY, VAULT, "fundFromDeposit", [String(escrowId)],
+            { contract: "SweeftVault", amountUqor: uqor.toString() }
+        );
+        status.textContent = "Created and funded: " + (funded.spendTx || createTx) +
+            ": opening escrow #" + escrowId + " (indexing may take a minute)…";
+        setTimeout(() => { location.href = "/escrow/" + escrowId + "/"; }, 6000);
     } catch (err) {
         status.textContent = "";
         alert("Create escrow failed: " + (err.message || err) +
-              "\n\nYour wallet needs a registered, proven post-quantum key and the QoreX extension (native signAndBroadcast).");
+              "\n\nYour wallet needs a registered, proven post-quantum key, enough QOR for the bank transfer and gas, and the QoreX extension (native signAndBroadcast). If creation succeeded but funding failed, open the escrow and retry the deposit funding.");
     }
 });
 </script>

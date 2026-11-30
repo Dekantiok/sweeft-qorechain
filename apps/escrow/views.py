@@ -43,6 +43,10 @@ def escrow_new(request):
         "escrow/new.html",
         {
             "vault_address": os.getenv("SWEEFT_VAULT_ADDRESS", ""),
+            "vault_factory_address": (
+                os.getenv("SWEEFT_VAULT_DEPOSIT_FACTORY_ADDRESS", "")
+                or "0xAC76D0d922b12338187f0EaC456d20017fe0037d"
+            ),
             "wallet_attached": bool(request.session.get("wallet_account")),
         },
     )
@@ -115,6 +119,10 @@ def escrow_detail(request, escrow_id: int):
             "live": live_state,
             "network": get_network(),
             "dispute_board_address": os.getenv("SWEEFT_DISPUTE_BOARD_ADDRESS", ""),
+            "board_factory_address": (
+                os.getenv("SWEEFT_BOARD_DEPOSIT_FACTORY_ADDRESS", "")
+                or "0x01C100887585E519552eeC405952D1fc8a656336"
+            ),
             "dispute_bond_wei": dispute_bond_wei,
             "appeal_bond_wei": dispute_bond_wei * 2,
             "vault_address": os.getenv("SWEEFT_VAULT_ADDRESS", ""),

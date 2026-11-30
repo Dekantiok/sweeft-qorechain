@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.blockchain.services.reads import escrow_state
 from apps.escrow.models import Escrow
+from config.ratelimit import is_rate_limited
 
 from . import carriers
 from .models import LogisticsPartner, PartnerApiCredential, Shipment, VerificationRequest
@@ -22,6 +23,17 @@ from .models import LogisticsPartner, PartnerApiCredential, Shipment, Verificati
 
 def _wallet(request):
     return (request.session.get("wallet_account") or {}).get("evm", "")
+
+
+def _is_escrow_party(escrow, wallet: str) -> bool:
+    """True when the connected wallet is the escrow's buyer or seller."""
+    if not escrow or not wallet:
+        return False
+    connected = wallet.lower()
+    return connected in {
+        (escrow.buyer.evm_address or "").lower(),
+        (escrow.seller.evm_address or "").lower(),
+    }
 
 
 def _read_json(request):
@@ -188,7 +200,12 @@ def api_shipment_event(request, shipment_id: int):
     shipment = get_object_or_404(Shipment, pk=shipment_id)
     partner = shipment.provider
     wallet = _wallet(request)
-    if partner and partner.owner_wallet and partner.owner_wallet.lower() != wallet.lower():
+    if not wallet:
+        return JsonResponse({"ok": False, "error": "connect your wallet first"}, status=401)
+    is_provider_owner = bool(
+        partner and partner.owner_wallet and partner.owner_wallet.lower() == wallet.lower()
+    )
+    if not is_provider_owner and not _is_escrow_party(shipment.escrow, wallet):
         return JsonResponse({"ok": False, "error": "not your shipment"}, status=403)
     body = _read_json(request)
     if body is None:
@@ -211,6 +228,20 @@ def api_carrier_attest(request, escrow_id: int):
     shipment = Shipment.objects.filter(escrow__on_chain_id=escrow_id).order_by("-created_at").first()
     if not shipment:
         return JsonResponse({"ok": False, "error": "no shipment for this escrow"}, status=404)
+
+    wallet = _wallet(request)
+    if not wallet:
+        return JsonResponse({"ok": False, "error": "connect your wallet first"}, status=401)
+    if not _is_escrow_party(shipment.escrow, wallet):
+        return JsonResponse(
+            {"ok": False, "error": "only the escrow buyer or seller can attest delivery"},
+            status=403,
+        )
+    if is_rate_limited("carrier-attest", request, 30):
+        return JsonResponse(
+            {"ok": False, "error": "slow down — one attestation per 30 seconds"},
+            status=429,
+        )
 
     carrier = carriers.get_carrier()
     payload_dict = carrier.tracking(shipment.tracking_number)
@@ -281,6 +312,19 @@ def api_verification_payload(request):
     shipment = Shipment.objects.filter(escrow__on_chain_id=int(escrow_id) if escrow_id.isdigit() else None).order_by("-created_at").first()
     if not shipment:
         return JsonResponse({"ok": False, "error": "no shipment registered for this escrow"}, status=404)
+    wallet = _wallet(request)
+    if not wallet:
+        return JsonResponse({"ok": False, "error": "connect your wallet first"}, status=401)
+    if not _is_escrow_party(shipment.escrow, wallet):
+        return JsonResponse(
+            {"ok": False, "error": "only the escrow buyer or seller can request this payload"},
+            status=403,
+        )
+    if is_rate_limited("carrier-payload", request, 10):
+        return JsonResponse(
+            {"ok": False, "error": "slow down — one payload per 10 seconds"},
+            status=429,
+        )
     carrier = carriers.get_carrier()
     payload = carrier.tracking(shipment.tracking_number)
     payload["escrow_id"] = str(shipment.escrow.on_chain_id) if shipment.escrow else escrow_id

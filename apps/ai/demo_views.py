@@ -245,7 +245,7 @@ def _sign_demo_quote(seller_unified, message: bytes) -> bytes:
 
 def _settle_via_evm(buyer_unified, marketplace_address, listing_id: int,
                      delivery_deadline: int, quote_price_wei: int,
-                     expires_at: int, signature: bytes) -> str:
+                     expires_at: int, metadata_hash: bytes, signature: bytes) -> str:
     """Demo-only fallback settlement (testnet, team-run wallets) via tools/qor_lib.
 
     Browser users never take this path: they sign via QoreX native and the
@@ -296,7 +296,7 @@ def _settle_via_evm(buyer_unified, marketplace_address, listing_id: int,
         w3,
         buyer_unified,
         market.functions.purchaseWithQuote(
-            listing_id, delivery_deadline, quote_price_wei, expires_at, signature
+            listing_id, delivery_deadline, quote_price_wei, expires_at, metadata_hash, signature
         ),
         value=quote_price_wei,
         gas=2_000_000,
@@ -402,6 +402,10 @@ def _run_demo_settlement(listing, mandate, seller_unified, buyer_unified):
         raise RuntimeError(
             f"demo quote {quote_price_wei} outside asking {asking_uqor * 10**12}"
         )
+    metadata_hash_hex = str(listing.metadata_hash or "")
+    if not metadata_hash_hex.startswith("0x") or len(metadata_hash_hex) != 66:
+        raise RuntimeError("demo listing has no on-chain metadata hash to pin")
+    metadata_hash = bytes.fromhex(metadata_hash_hex[2:])
 
     w3, market, marketplace_address = _marketplace()
     buyer_evm = w3.to_checksum_address(buyer_unified.evm)
@@ -444,6 +448,7 @@ def _run_demo_settlement(listing, mandate, seller_unified, buyer_unified):
                     delivery_deadline,
                     quote_price_wei,
                     expires_at,
+                    metadata_hash,
                     signature,
                 ],
                 value_wei=quote_price_wei,
@@ -478,6 +483,7 @@ def _run_demo_settlement(listing, mandate, seller_unified, buyer_unified):
                         delivery_deadline,
                         quote_price_wei,
                         expires_at,
+                        metadata_hash,
                         signature,
                     )
                     return tx_hash, desk_price_qor
