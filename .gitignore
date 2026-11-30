@@ -38,3 +38,4 @@ static/js/ethers.test.min.js
 packages/contracts/out/
 packages/contracts/cache/
 packages/contracts/broadcast/
+cache/__pycache__/
