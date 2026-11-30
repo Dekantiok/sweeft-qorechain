@@ -281,7 +281,7 @@ Beyond the REST API, Sweeft's components ship as reusable packages (see `package
 
 ## Hosted demo (Render)
 
-The repo ships a `render.yaml` (native Python env, WhiteNoise static, v10 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral by default) and self-seeds from chain on every boot, so the marketplace is never empty: `seed_from_chain --from-block 10907600` (the v10 deployment block) rebuilds the projection from chain in seconds, and `manage.py sync_native` picks up native-lane calls the read-only seeding cannot see.
+The repo ships a `render.yaml` (native Python env, WhiteNoise static, v10 contract addresses pre-filled). The demo runs on **SQLite** (ephemeral, so it rebuilds on every boot) and self-seeds from chain in the **background** (.Render fails deploys that hold no port open for ~2.5 min, so the seed never blocks the port check): the EVM backfill (`seed_from_chain --from-block 10907600`, the v10 deployment block) rebuilds the catalog from chain logs over the following ~10–20 min — the marketplace fills in progressively. `manage.py sync_native` picks up native-lane calls afterwards.
 
 1. On Render: **New → Blueprint** (or Web Service) from this repo — it reads `render.yaml`.
 2. Set the `sync: false` vars: `DJANGO_ALLOWED_HOSTS` (your `*.onrender.com` host), `DJANGO_CSRF_TRUSTED_ORIGINS` (`https://…`), `MODEL_API_KEY` (Meta Model API key for the AI assistant), and `SWEEFT_DEPLOYER_MNEMONIC` — the **testnet** team mnemonic. It powers the one-click AI-negotiation demo (team-run demo wallets only; browser users never need it). Without it the demo button returns `SWEEFT_DEPLOYER_MNEMONIC missing`. Never put a mainnet key here.

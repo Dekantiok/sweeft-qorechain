@@ -8,8 +8,11 @@ services:
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
     # SQLite on the demo: ephemeral by default, so `seed_from_chain`
     # rebuilds the projection from the v10 deployment block on every boot
-    # (idempotent, ~tens of thousands of blocks — seconds, not minutes).
-    startCommand: python manage.py migrate && (python manage.py seed_from_chain --from-block 10907600 || echo "seed failed, starting with an empty projection that will sync on demand") && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    # (idempotent; the backfill walks tens of thousands of blocks — several
+    # minutes, so it must run in the BACKGROUND and never block the port
+    # check: render fails deploys that hold no port open for ~2.5 min).
+    # Order: migrate -> launch seed in background -> gunicorn immediately.
+    startCommand: python manage.py migrate && (nohup python manage.py seed_from_chain --from-block 10907600 > /tmp/seed.log 2>&1 &) && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /
     envVars:
       - key: DJANGO_SETTINGS_MODULE
