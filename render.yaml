@@ -1,6 +1,7 @@
 # Sweeft demo on Render (native Python env).
 # Dashboard alternative: create a Web Service from this repo, then set the
-# sync:false vars below. All contract addresses point at the live v10 stack.
+# sync:false vars below. All contract addresses point at the live v11 stack
+# (deployed 30 Nov 2026; native listings index via the repo snapshot merge).
 services:
   - type: web
     name: sweeft
@@ -12,7 +13,7 @@ services:
     # minutes, so it must run in the BACKGROUND and never block the port
     # check: render fails deploys that hold no port open for ~2.5 min).
     # Order: migrate -> launch seed in background -> gunicorn immediately.
-    startCommand: python manage.py migrate && (nohup python manage.py seed_from_chain --from-block 10907600 > /tmp/seed.log 2>&1 &) && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    startCommand: python manage.py migrate && (nohup python manage.py seed_from_chain --from-block 11028500 > /tmp/seed.log 2>&1 &) && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /
     envVars:
       - key: DJANGO_SETTINGS_MODULE
@@ -40,17 +41,17 @@ services:
       - key: QORECHAIN_EXPLORER_URL
         value: https://explore.qore.network
       - key: SWEEFT_VAULT_ADDRESS
-        value: 0x7B6ecF4a3038ecd2c0C9a028dE68bcA44081Cdbc
+        value: 0xE0Cf8Ec42Fa21d69487DB41447cd7812660cb48c
       - key: SWEEFT_MARKETPLACE_ADDRESS
-        value: 0x7843a4e21a3B73A53299A01322AB5367C6Af85E9
+        value: 0xcCc3AE105000A47Ba5fdf874b7F4aAf99DB8eE49
       - key: SWEEFT_ORACLE_REGISTRY_ADDRESS
-        value: 0x4ca539bdA9FFaac9C93Ff57b7eE265bB49369aEC
+        value: 0x126dF3BB0bC256A0Fc5B9dD9c5b77d0152E16760
       - key: SWEEFT_DISPUTE_BOARD_ADDRESS
-        value: 0xa78dA76AfDF565de9d7DF1B9dAAb353d72267a64
+        value: 0x9Ccc3218df9cbe24063F30e4f46Ec9778BB47772
       - key: SWEEFT_DAO2_ADDRESS
-        value: 0x4acFeB7E15B96d163D1c9291edFfA5b0ACB0871C
+        value: 0xE1821AC3AdEf96eF75B7C9d047b8D641838981B4
       - key: SWEEFT_DAO_ADDRESS
-        value: 0x4acFeB7E15B96d163D1c9291edFfA5b0ACB0871C
+        value: 0xE1821AC3AdEf96eF75B7C9d047b8D641838981B4
       - key: MODEL_API_KEY
         sync: false
       - key: SWEEFT_INTERNAL_TOKEN
