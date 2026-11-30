@@ -389,10 +389,14 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         }
 
         // Step 2: fund the personal vault (native bank lane).
+        // Prefer the server-resolved qor1 identity; fall back to the raw
+        // 0x vault address — the prepare endpoint converts it server-side
+        // (the browser has no bech32 encoder).
         let bankTx = "";
         {
-            if (!vaultQor) throw new Error("Deposit vault has no native identity.");
-            bankTx = await sendNativeBankSend(vaultQor, capped, { memo: "deposit " + actFn });
+            const vaultTarget = vaultQor || vaultAddr;
+            if (!vaultTarget) throw new Error("Deposit vault has no native identity.");
+            bankTx = await sendNativeBankSend(vaultTarget, capped, { memo: "deposit " + actFn });
         }
 
         // Step 3: bind into the master ledger.

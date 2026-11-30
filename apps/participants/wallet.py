@@ -622,7 +622,12 @@ def deposit_vault_address(request):
             from qorsdk.address import hex_to_bech32
 
             vault_qor = hex_to_bech32(addr) if addr and int(addr, 16) else ""
+            if addr and int(addr, 16) and not vault_qor:
+                raise ValueError("bech32 conversion returned empty")
         except Exception:
+            import logging as _logging
+
+            _logging.getLogger(__name__).exception("deposit vault qor conversion failed")
             vault_qor = ""
         return JsonResponse({"vault": addr, "vault_qor": vault_qor})
     except Exception as exc:  # noqa: BLE001 — surfacing honest chain errors
