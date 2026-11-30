@@ -216,3 +216,92 @@ class AiBuyerTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "REST API")
         self.assertContains(r, "MCP")
+
+    def test_judge_can_use_ai_buyer_more_than_once(self):
+        """End-to-end envelope of the judge path, twice: budget → find →
+        prepare (sign) → confirm, with daily-cap accounting across buys,
+        and a third buy refused when it would breach the daily cap."""
+        Mandate.objects.create(
+            owner=self.buyer, per_tx_limit_uqor=200_000,  # 0.20
+            daily_limit_uqor=300_000,                      # 0.30
+            state=Mandate.State.ACTIVE,
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+        second = Listing.objects.create(
+            on_chain_id=80, seller=self.seller, title="Second lamp",
+            price_uqor=50_000, status=Listing.Status.ACTIVE,
+            metadata_hash="0x" + "ab" * 32,
+        )
+        w3, market = self._active_listing_mock(status=1)
+
+        def _prepare_and_confirm(listing_id):
+            with (
+                mock.patch("integrations.qorechain.client.get_evm_client", return_value=w3),
+                mock.patch("integrations.qorechain.contracts.contract_address", return_value="0x7843a4e21a3B73A53299A01322AB5367C6Af85E9"),
+                mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+            ):
+                r = self.client.post(
+                    "/api/ai/ai-buyer/prepare/",
+                    data=json.dumps({"listing_id": listing_id}),
+                    content_type="application/json",
+                )
+            self.assertEqual(r.status_code, 200, r.content.decode()[:300])
+            prep = r.json()
+            r2 = self.client.post(
+                "/api/ai/ai-buyer/confirm/",
+                data=json.dumps(
+                    {"action_id": prep["action_id"], "tx_hash": "0x" + "bb" * 32}
+                ),
+                content_type="application/json",
+            )
+            self.assertEqual(r2.status_code, 200, r2.content.decode()[:300])
+            return r2.json()
+
+        first = _prepare_and_confirm(77)
+        self.assertIn("proof_url", first)
+        second_buy = _prepare_and_confirm(second.on_chain_id)
+
+        # Third buy would spend 0.15 > 0.30 daily cap (0.05+0.05 spent... adjust:
+        # two buys spent 0.10; add expensive-enough cheap listing at 0.22.
+        third = Listing.objects.create(
+            on_chain_id=81, seller=self.seller, title="Third lamp",
+            price_uqor=220_000, status=Listing.Status.ACTIVE,
+            metadata_hash="0x" + "cc" * 32,
+        )
+        with (
+            mock.patch("integrations.qorechain.client.get_evm_client", return_value=w3),
+            mock.patch("integrations.qorechain.contracts.contract_address", return_value="0x7843a4e21a3B73A53299A01322AB5367C6Af85E9"),
+            mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+        ):
+            r3 = self.client.post(
+                "/api/ai/ai-buyer/prepare/",
+                data=json.dumps({"listing_id": third.on_chain_id}),
+                content_type="application/json",
+            )
+        self.assertEqual(r3.status_code, 402)  # 0.10 spent + 0.22 > 0.30 daily
+
+        # Per-tx cap still enforced independently of daily lookups.
+        big = Listing.objects.create(
+            on_chain_id=82, seller=self.seller, title="Watch",
+            price_uqor=500_000, status=Listing.Status.ACTIVE,
+            metadata_hash="0x" + "dd" * 32,
+        )
+        with (
+            mock.patch("integrations.qorechain.client.get_evm_client", return_value=w3),
+            mock.patch("integrations.qorechain.contracts.contract_address", return_value="0x7843a4e21a3B73A53299A01322AB5367C6Af85E9"),
+            mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+        ):
+            r4 = self.client.post(
+                "/api/ai/ai-buyer/prepare/",
+                data=json.dumps({"listing_id": big.on_chain_id}),
+                content_type="application/json",
+            )
+        self.assertEqual(r4.status_code, 402)
+
+        # Accounting invariant: exactly the two confirms are EXECUTED.
+        self.assertEqual(
+            AgentAction.objects.filter(
+                outcome=AgentAction.Outcome.EXECUTED
+            ).count(),
+            2,
+        )
