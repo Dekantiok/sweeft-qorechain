@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import { SweeftVault } from "./SweeftVault.sol";
+import { SweeftDepositVault, SweeftDepositVaultFactory } from "./SweeftDepositVault.sol";
 
 /// @title SweeftDisputeBoard — staked, randomly-drawn resolver panels
 /// @notice Resolvers stake into a pool. A dispute opens a short join window,
@@ -147,6 +148,13 @@ contract SweeftDisputeBoard {
     address public owner;
     address public treasury;
 
+    /// @notice v11 deposit vault factory (per-user native funding vaults).
+    /// @dev One-shot wiring via `setDepositFactory`; zero = native path
+    /// disabled (pure payable path stays, for old versions).
+    address public depositFactory;
+    /// @notice Unclaimed native deposits credited to each user's master ledger.
+    mapping(address => uint256) public depositCredits;
+
     /// @notice Base minimum stake to serve on a board.
     uint256 public minStake = 20 ether;
     /// @notice A resolver must also stake at least the escrow value, so
@@ -211,6 +219,15 @@ contract SweeftDisputeBoard {
         owner = msg.sender;
     }
 
+    /// @notice Wire the v11 deposit vault factory once (one-shot).
+    function setDepositFactory(address factory) external onlyOwner {
+        if (factory == address(0) || depositFactory != address(0)) revert ZeroAmount();
+        depositFactory = factory;
+        emit DepositFactoryWired(factory);
+    }
+
+    event DepositFactoryWired(address indexed factory);
+
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
         _;
@@ -264,13 +281,90 @@ contract SweeftDisputeBoard {
     // ------------------------------------------------------------------
 
     function stake() external payable {
-        if (msg.value == 0) revert ZeroAmount();
-        stakeOf[msg.sender] += msg.value;
-        if (poolIndexPlusOne[msg.sender] == 0) {
-            resolverPool.push(msg.sender);
-            poolIndexPlusOne[msg.sender] = resolverPool.length; // 1-based
+        _creditStake(msg.sender, msg.value);
+    }
+
+    // ------------------------------------------------------------------
+    // v11 native funding (personal deposit vaults)
+    // ------------------------------------------------------------------
+
+    /// @notice Pull the caller's personal deposit vault balance into this
+    ///         board's ledger. Call this after the vault has received funds —
+    ///         the user funds the personal vault via the *native* lane
+    ///         (plain transfer, no cross-VM needed), then calls this from QoreX.
+    /// @dev Uses the vault's own balance; shared custody would be
+    ///      front-runnable, per-user instances are not (see
+    ///      SweeftDepositVault).
+    function bindDeposit() external returns (uint256 credited) {
+        if (depositFactory == address(0)) revert ZeroAmount();
+        address vaultAddr = SweeftDepositVaultFactory(depositFactory).vaultOf(msg.sender);
+        if (vaultAddr == address(0)) revert ZeroAmount();
+        credited = SweeftDepositVault(payable(vaultAddr)).pullTo(address(this));
+        if (credited == 0) revert ZeroAmount();
+        depositCredits[msg.sender] += credited;
+        emit DepositBound(msg.sender, vaultAddr, credited);
+    }
+
+    /// @notice Native-native stake credit: consumes deposits credited via
+    ///         `bindDeposit`, never msg.value (so it works from QoreX where
+    ///         payable cross-VM is rejected).
+    function stakeFromDeposit(uint256 amount) external {
+        if (depositCredits[msg.sender] < amount) revert BondTooLow();
+        depositCredits[msg.sender] -= amount;
+        _creditStake(msg.sender, amount);
+    }
+
+    /// @notice Dispute bond from credited deposits (non-payable).
+    /// @dev Mirrors `openDispute()` bond semantics: the demand comes from
+    ///      the master-ledger credit, never from a payable call.
+    function openDisputeFromDeposit(uint256 escrowId) external returns (uint256 disputeId) {
+        SweeftVault.Escrow memory escrow = vault.getEscrow(escrowId);
+        if (escrow.buyer == address(0)) revert UnknownDispute();
+        if (msg.sender != escrow.buyer && msg.sender != escrow.seller) revert ExcludedParty();
+        uint256 required = disputeBondFor(escrow.amount);
+        if (depositCredits[msg.sender] < required) revert BondTooLow();
+        depositCredits[msg.sender] -= required;
+        disputeId = _openDisputeCommon(escrowId, escrow, required);
+        return disputeId;
+    }
+
+    /// @notice Appeal bond from credited deposits (non-payable).
+    function appealFromDeposit(uint256 disputeId) external {
+        Dispute storage d = disputes[disputeId];
+        if (d.state != DisputeState.Resolved) revert DisputeNotOpen();
+        if (block.timestamp >= d.unlockAt) revert AppealWindowClosed();
+
+        SweeftVault.Escrow memory escrow = vault.getEscrow(d.escrowId);
+        if (msg.sender != escrow.buyer && msg.sender != escrow.seller) revert NotParty();
+        uint256 required = appealBondFor(escrow.amount);
+        if (depositCredits[msg.sender] < required) revert BondTooLow();
+        depositCredits[msg.sender] -= required;
+
+        d.state = DisputeState.Appealed;
+        d.appellant = msg.sender;
+        d.appealBond = required;
+        d.appealVotingEndsAt = uint64(block.timestamp) + votingPeriod;
+        d.appealDrawBlock = uint64(block.number) + DRAW_BLOCK_DELAY;
+        d.appealCaptureSeed = bytes32(block.prevrandao);
+
+        for (uint256 i = 0; i < d.memberCount; i++) {
+            _extendLock(d.members[i], d.appealVotingEndsAt + appealWindow);
         }
-        emit Staked(msg.sender, msg.value, stakeOf[msg.sender]);
+
+        emit AppealOpened(disputeId, d.escrowId, msg.sender, d.appealVotingEndsAt, required);
+    }
+
+    event DepositBound(address indexed user, address indexed vault, uint256 amount);
+
+    /// @dev Shared stake crediting for the payable and native-deposit paths.
+    function _creditStake(address who, uint256 amount) internal {
+        if (amount == 0) revert ZeroAmount();
+        stakeOf[who] += amount;
+        if (poolIndexPlusOne[who] == 0) {
+            resolverPool.push(who);
+            poolIndexPlusOne[who] = resolverPool.length; // 1-based
+        }
+        emit Staked(who, amount, stakeOf[who]);
     }
 
     function requestUnstake() external {
@@ -336,7 +430,15 @@ contract SweeftDisputeBoard {
         if (msg.sender != escrow.buyer && msg.sender != escrow.seller) revert ExcludedParty();
         uint256 requiredBond = disputeBondFor(escrow.amount);
         if (msg.value < requiredBond) revert BondTooLow();
+        return _openDisputeCommon(escrowId, escrow, msg.value);
+    }
 
+    /// @dev Shared dispute-opening state machine for both entry points.
+    function _openDisputeCommon(
+        uint256 escrowId,
+        SweeftVault.Escrow memory escrow,
+        uint256 bondAmount
+    ) internal returns (uint256 disputeId) {
         // The board is the only caller allowed to freeze the escrow (N-1).
         vault.raiseDispute(escrowId);
 
@@ -350,14 +452,14 @@ contract SweeftDisputeBoard {
         d.joinEndsAt = uint64(block.timestamp) + joinWindow;
         d.votingEndsAt = d.joinEndsAt + votingPeriod;
         d.state = DisputeState.Open;
-        d.bond = msg.value;
+        d.bond = bondAmount;
         // Randomness commitment (Phase 5): fix the seed block NOW (16 blocks
         // ahead — its hash is unknowable at this point) and capture the one
         // prevrandao value as the liveness fallback.
         d.drawBlock = uint64(block.number) + DRAW_BLOCK_DELAY;
         d.captureSeed = bytes32(block.prevrandao);
 
-        emit DisputeOpened(disputeId, escrowId, msg.sender, d.joinEndsAt, d.votingEndsAt, msg.value);
+        emit DisputeOpened(disputeId, escrowId, msg.sender, d.joinEndsAt, d.votingEndsAt, bondAmount);
     }
 
     /// @notice Checkpoint the draw-block hash for the first panel. Permissionless
