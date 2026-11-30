@@ -25,6 +25,7 @@ _ATTEST_CARRIER = ["uint256", "string", "string", "bytes32", "uint64", "uint64",
 _ATTEST_VERIFIER = ["uint256", "address", "bytes32", "uint64", "uint64", "bytes"]
 _RELEASE = ["uint256", "bytes"]
 _RESOLVE = ["uint256", "bool"]
+_PURCHASE_WITH_QUOTE = ["uint256", "uint64", "uint256", "uint64", "bytes"]
 
 
 def _w3():
@@ -44,6 +45,18 @@ def _vault(w3):
     if not address:
         return None
     return make_contract(w3, address, load_abi(artifact_path("SweeftVault")))
+
+
+def _marketplace(w3):
+    import os
+
+    from integrations.qorechain.contracts import artifact_path
+    from integrations.qorechain.contracts_base import load_abi, make_contract
+
+    address = os.getenv("SWEEFT_MARKETPLACE_ADDRESS", "")
+    if not address:
+        return None
+    return make_contract(w3, address, load_abi(artifact_path("SweeftMarketplace")))
 
 
 def _registry(w3):
@@ -104,6 +117,7 @@ def verify_transaction(tx_hash: str) -> dict:
         return {"error": "transaction not found on Diana EVM RPC", "tx_hash": tx_hash}
 
     vault = _vault(w3)
+    market = _marketplace(w3)
     raw_input = tx.get("input", "0x") or "0x"
     # web3 returns HexBytes; normalize to 0x-hex string for decoding.
     if isinstance(raw_input, (bytes, bytearray)):
@@ -112,10 +126,16 @@ def verify_transaction(tx_hash: str) -> dict:
         data = str(raw_input)
         if not data.startswith("0x"):
             data = "0x" + data
-    selector = data[2:10].lower() if len(data) >= 10 else ""
-    if vault is None or w3.to_checksum_address(tx["to"]) != vault.address:
+    try:
+        to_addr = w3.to_checksum_address(tx["to"]) if tx.get("to") else None
+    except Exception:
+        to_addr = None
+    if to_addr is None or (
+        (vault is None or to_addr != vault.address)
+        and (market is None or to_addr != market.address)
+    ):
         return {
-            "error": "not a SweeftVault transaction",
+            "error": "not a Sweeft contract transaction",
             "tx_hash": tx_hash,
             "to": tx.get("to"),
         }
@@ -127,12 +147,30 @@ def verify_transaction(tx_hash: str) -> dict:
         "block": receipt["blockNumber"],
         "status": int(receipt["status"]),
         "gas_used": int(receipt["gasUsed"]),
-        "kind": "unknown Vault call",
+        "kind": "unknown Sweeft call",
         "checks": {},
         "events": _decode_events(vault, receipt),
         "settlement": None,
     }
 
+    if market is not None and to_addr == market.address:
+        result["events"] = _decode_events(vault, receipt) + _decode_events(
+            market,
+            receipt,
+            names=(
+                "ListingCreated",
+                "ListingPurchased",
+                "ListingCancelled",
+                "ListingPriceUpdated",
+            ),
+        )
+        return _verify_marketplace_tx(w3, market, result, data)
+    return _verify_vault_tx(w3, vault, result, data, selector)
+
+
+def _verify_vault_tx(w3, vault, result: dict, data: str, selector: str) -> dict:
+    if vault is None:
+        return result
     kind, args = _decode_call(w3, vault, data, selector)
     result["kind"] = kind
     if args is None:
@@ -165,6 +203,106 @@ def verify_transaction(tx_hash: str) -> dict:
         result["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
 
     return result
+
+
+def _decode_market_call(w3, data: str):
+    """Decode a marketplace call; returns (kind, decoded args or None)."""
+    try:
+        raw = bytes.fromhex(data[10:])
+        selector = data[2:10].lower()
+    except Exception:
+        return "undecodable", None
+    candidates = [
+        ("purchase_with_quote", _PURCHASE_WITH_QUOTE, _selector_of(w3, "purchaseWithQuote(uint256,uint64,uint256,uint64,bytes)")),
+    ]
+    for name, types, sig in candidates:
+        if sig == selector:
+            try:
+                return name, abi.decode(types, raw)
+            except Exception:
+                return name, None
+    # Non-settlement marketplace calls still contribute kind + selector info.
+    simple = {
+        "create_listing": "createListing(uint256,uint64,string,bytes32)",
+        "purchase": "purchase(uint256,uint64,uint256,bytes32)",
+        "cancel_listing": "cancelListing(uint256)",
+        "update_price": "updatePrice(uint256,uint256)",
+    }
+    for name, sig_text in simple.items():
+        if _selector_of(w3, sig_text) == selector:
+            return name, ()
+    return "other Marketplace call", None
+
+
+def _verify_marketplace_tx(w3, market, result: dict, data: str) -> dict:
+    """Decode + verify a SweeftMarketplace transaction.
+
+    For ``purchaseWithQuote`` this re-verifies the seller's ML-DSA-87 quote
+    end-to-end the same way Vault releases are re-verified: read the Citon
+    listing state, rebuild ``buildQuoteMessage``, and check the presented
+    signature against the seller's chain-registered PQC key (`pqcKeyStatus`
+    → PQC verify in Python).
+    """
+    kind, args = _decode_market_call(w3, data)
+    result["kind"] = kind
+    if args is None or kind != "purchase_with_quote":
+        return result
+    listing_id = int(args[0])
+    result["listing_id"] = listing_id
+    try:
+        state = market.functions.getListing(listing_id).call()
+        seller = state[0]
+        result["settlement"] = {
+            "listing_status": int(state[3]),
+            "seller": seller,
+            "quote_price_wei": int(args[2]),
+            "expires_at": int(args[3]),
+            "buyer_tx_from": result.get("from"),
+        }
+        result["checks"].update(_verify_quote_authorization(w3, market, args, result.get("from")))
+    except Exception as exc:
+        logger.exception("marketplace verification pipeline failed")
+        result["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+    return result
+
+
+def _verify_quote_authorization(w3, market, args, buyer_tx_from: str | None) -> dict:
+    """Re-check the seller ML-DSA-87 quote for a purchaseWithQuote call."""
+    listing_id, _deadline, price_wei, expires_at, signature = args
+    signature = bytes(signature)
+    listing_id = int(listing_id)
+    price_wei = int(price_wei)
+    expires_at = int(expires_at)
+
+    state = market.functions.getListing(listing_id).call()
+    seller = state[0]
+    registered, proven, _algo, pubkey = _read_key(w3, seller)
+
+    authorized = False
+    used_nonce = None
+    if seller and buyer_tx_from:
+        buyer = w3.to_checksum_address(buyer_tx_from)
+        nonce_now = int(market.functions.quoteNonce(listing_id, buyer).call())
+        for attempt in (nonce_now - 1, nonce_now, nonce_now + 1):
+            if attempt < 0:
+                continue
+            try:
+                message = market.functions.buildQuoteMessage(
+                    listing_id, buyer, price_wei, expires_at, attempt
+                ).call()
+            except Exception:
+                continue
+            if _pq_verify(pubkey, signature, message):
+                authorized = True
+                used_nonce = attempt
+                break
+
+    return {
+        "seller_ml_dsa_registered": bool(registered and proven),
+        "seller_ml_dsa_quote_signature": authorized,
+        "signature_nonce": used_nonce,
+        "signature_present": len(signature) >= 4000,
+    }
 
 
 def _decode_call(w3, vault, data, selector):
@@ -337,10 +475,10 @@ def _verify_verifier_authorization(w3, vault, args) -> dict:
     return checks
 
 
-def _decode_events(vault, receipt) -> list:
+def _decode_events(vault, receipt, names=None) -> list:
     events = []
     logs = receipt.get("logs", []) or []
-    for name in ("FundsReleased", "FeeCollected", "DisputeResolved", "CarrierAttested", "EvidenceAttested"):
+    for name in names or ("FundsReleased", "FeeCollected", "DisputeResolved", "CarrierAttested", "EvidenceAttested"):
         try:
             kind = getattr(vault.events, name, None)
             if kind is None:
