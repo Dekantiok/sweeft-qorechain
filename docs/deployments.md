@@ -30,10 +30,16 @@ verified read-back on-chain 30 Nov 2026 (all three masters' `depositFactory`
 returns the expected factory). On-chain verifier
 `0x9E9745aABd5706291C0D4CA2FD2022B832a875c8` registered (tx
 `413aff199e04c04284b34f379a4506a62e7b2ab5404125b98d9748eae9727987`),
-threshold 1. DAO2 v11 + ownership handover into DAO were **not** run for
-this staging deploy (stack stays deployer-owned). Live native E2E (stake
-from deposits) waits on the resolver wallet top-up (minStake default 20 ether;
-`tools/stake_via_relayer.py` is gas-ready); audit Stage 9 follows after that.
+threshold 1. **Live native E2E (30 Nov 2026)**: full vertical on the staging
+stack — seller creates a physical listing natively → buyer native-funds
+their marketplace vault → `bindDeposit` → `purchaseFromDeposit` (escrow #3,
+0.9 QOR) → carrier `attestCarrierEvidence` signed with the pinned PQ key
+(`DELIVERED`, expiry pinned) → buyer `confirmReceipt` → ML-DSA-87 release
+→ **Completed** (script: `tools/e2e_vertical_v11.py`). The dispute-board
+`bindDeposit` + `stakeFromDeposit(1 ether)` path also proven live on the
+same stack (staging minStake lowered to 1 ether for testnet trials). DAO2
+v11 + ownership handover into DAO were **not** run for this staging deploy
+(stack stays deployer-owned); audit Stage 9 follows deployments.
 
 ## v10 — seller-agent quotes (live; deployed 28 November 2026)
 
