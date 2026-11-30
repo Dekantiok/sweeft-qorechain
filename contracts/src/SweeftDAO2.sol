@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import { SweeftDepositVault, SweeftDepositVaultFactory } from "./SweeftDepositVault.sol";
+
 /// @title SweeftDAO2 — stake-weighted proposal registry
 /// @notice Governs Sweeft parameters. Executed proposals call allowlisted
 ///         (target, selector) pairs only.
@@ -126,6 +128,13 @@ contract SweeftDAO2 {
     /// @notice Receives forfeited proposer bonds (never left stranded).
     address public treasury;
 
+    /// @notice v11 deposit vault factory (per-user native funding vaults).
+    /// @dev One-shot wiring via `setDepositFactory`; zero = native path
+    /// disabled (payable path stays, for old versions).
+    address public depositFactory;
+    /// @notice Unclaimed native deposits credited to each user's master ledger.
+    mapping(address => uint256) public depositCredits;
+
     /// @notice Minimum QOR a voter must escrow with their vote.
     uint256 public minVoteStake = 0.01 ether;
     /// @notice Quorum, measured in escrowed voting stake (wei), for ordinary
@@ -158,6 +167,31 @@ contract SweeftDAO2 {
             allowedTargets[initialTargets[i]] = true;
             emit TargetUpdated(initialTargets[i], true);
         }
+    }
+
+    receive() external payable {}
+
+    /// @notice Wire the v11 deposit vault factory once (one-shot).
+    function setDepositFactory(address factory) external onlyOwner {
+        if (factory == address(0) || depositFactory != address(0)) revert EmptyTitle();
+        depositFactory = factory;
+        emit DepositFactoryWired(factory);
+    }
+
+    event DepositFactoryWired(address indexed factory);
+    event DepositBound(address indexed user, address indexed vault, uint256 amount);
+
+    /// @notice Pull the caller's personal deposit vault balance into this
+    ///         DAO's ledger. Call after the vault has received funds —
+    ///         the user funds it via the *native* lane, then calls this in QoreX.
+    function bindDeposit() external returns (uint256 credited) {
+        if (depositFactory == address(0)) revert EmptyTitle();
+        address vaultAddr = SweeftDepositVaultFactory(depositFactory).vaultOf(msg.sender);
+        if (vaultAddr == address(0)) revert EmptyTitle();
+        credited = SweeftDepositVault(payable(vaultAddr)).pullTo(address(this));
+        if (credited == 0) revert EmptyTitle();
+        depositCredits[msg.sender] += credited;
+        emit DepositBound(msg.sender, vaultAddr, credited);
     }
 
     modifier onlyOwner() {
@@ -263,25 +297,70 @@ contract SweeftDAO2 {
         emit ProposalCreated(proposalId, msg.sender, target, title, p.votingEndsAt, p.executeAfter, criticalCalls[target][bytes4(callData)]);
     }
 
+    /// @notice Post a proposal funded from deposit credits (non-payable twin
+    ///         of `propose` — same target/selector allowlist enforcement).
+    function proposeFromDeposit(address target, bytes calldata callData, string calldata title, string calldata description, uint64 votingPeriod)
+        external
+        returns (uint256 proposalId)
+    {
+        if (bytes(title).length == 0) revert EmptyTitle();
+        if (depositCredits[msg.sender] < PROPOSER_BOND) revert WrongBond();
+        if (!allowedTargets[target]) revert TargetNotAllowed();
+        if (callData.length < 4) revert CallNotAllowed();
+        if (!allowedCalls[target][bytes4(callData)]) revert CallNotAllowed();
+        if (votingPeriod < MIN_VOTING_PERIOD || votingPeriod > MAX_VOTING_PERIOD) revert BadVotingPeriod();
+
+        depositCredits[msg.sender] -= PROPOSER_BOND;
+
+        proposalId = proposalCount;
+        proposalCount = proposalId + 1;
+
+        Proposal storage p = proposals[proposalId];
+        p.proposer = msg.sender;
+        p.target = target;
+        p.callData = callData;
+        p.descriptionHash = keccak256(bytes(description));
+        p.title = title;
+        p.createdAt = uint64(block.timestamp);
+        p.votingEndsAt = uint64(block.timestamp) + votingPeriod;
+        p.executeAfter = p.votingEndsAt + TIMELOCK;
+        p.state = ProposalState.Open;
+
+        emit ProposalCreated(proposalId, msg.sender, target, title, p.votingEndsAt, p.executeAfter, criticalCalls[target][bytes4(callData)]);
+    }
+
     /// @notice Vote with escrowed QOR. Voting power is the escrowed amount.
     ///         The stake is locked until the proposal reaches a final state.
     function castVote(uint256 proposalId, uint8 choice) external payable {
+        if (msg.value < minVoteStake) revert VoteStakeTooLow();
+        _castVoteCommon(proposalId, choice, msg.value);
+    }
+
+    /// @notice Vote spending bound deposits (non-payable twin of `castVote`).
+    function castVoteFromDeposit(uint256 proposalId, uint8 choice, uint256 amount) external {
+        if (amount < minVoteStake) revert VoteStakeTooLow();
+        if (depositCredits[msg.sender] < amount) revert WrongBond();
+        _castVoteCommon(proposalId, choice, amount);
+        depositCredits[msg.sender] -= amount;
+    }
+
+    /// @dev Shared vote crediting for both funding paths.
+    function _castVoteCommon(uint256 proposalId, uint8 choice, uint256 amount) internal {
         Proposal storage p = proposals[proposalId];
         if (p.state != ProposalState.Open) revert ProposalNotOpen();
         if (block.timestamp >= p.votingEndsAt) revert VotingClosed();
         if (hasVoted[proposalId][msg.sender]) revert AlreadyVoted();
         if (choice != CHOICE_FOR && choice != CHOICE_AGAINST && choice != CHOICE_ABSTAIN) revert BadChoice();
-        if (msg.value < minVoteStake) revert VoteStakeTooLow();
 
         hasVoted[proposalId][msg.sender] = true;
-        voteStake[proposalId][msg.sender] += msg.value;
+        voteStake[proposalId][msg.sender] += amount;
 
         if (choice == CHOICE_FOR) {
-            p.forVotes += msg.value;
+            p.forVotes += amount;
         } else if (choice == CHOICE_AGAINST) {
-            p.againstVotes += msg.value;
+            p.againstVotes += amount;
         } else {
-            p.abstainVotes += msg.value;
+            p.abstainVotes += amount;
         }
 
         emit VoteCast(proposalId, msg.sender, choice);
