@@ -153,6 +153,9 @@ class NativePrepareTests(TestCase):
         with patch(
             "apps.participants.wallet._fetch_account_info",
             side_effect=ConnectionError("[Errno -2] Name or service not known"),
+        ), patch(
+            "apps.participants.wallet._probe_gas_limit",
+            side_effect=RuntimeError("down"),
         ):
             resp = self.client.post(URL, {
                 "to_evm": MARKETPLACE,
