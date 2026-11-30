@@ -142,6 +142,49 @@ class Command(BaseCommand):
                 )
             )
 
+        # Return the projection towards completeness: the repo ships a
+        # projection snapshot of rows that were created on the *native* lane
+        # (invisible to any EVM log scan) during local development. Insert
+        # snapshot rows whose on-chain IDs are not already present — the chain
+        # EVM backfill above already projected everything EVM-lane, and
+        # per-chain truth for these rows was verified read-back at export
+        # time. (Production code paths remain chain-primary; this is the
+        # documented catalogue of our own demo inventory.)
+        import json
+
+        from pathlib import Path
+
+        from apps.marketplace.models import Listing
+        from apps.participants.models import Participant
+
+        snapshot_path = Path("static/data/native_listings.json")
+        if snapshot_path.exists():
+            snapshot = json.loads(snapshot_path.read_text())
+            merged = 0
+            for row in snapshot:
+                lid = int(row["on_chain_id"])
+                if Listing.objects.filter(on_chain_id=lid).exists():
+                    continue
+                seller, _ = Participant.objects.get_or_create(
+                    evm_address=row["seller__evm_address"].lower(),
+                    defaults={"display_name": "Demo seller"},
+                )
+                Listing.objects.create(
+                    on_chain_id=lid,
+                    seller=seller,
+                    title=row["title"],
+                    description=row["description"],
+                    price_uqor=int(row["price_uqor"]),
+                    quantity=int(row["quantity"] or 1),
+                    status=row["status"],
+                    metadata_uri=row["metadata_uri"],
+                    metadata_hash=row["metadata_hash"],
+                    delivery_type=row["delivery_type"],
+                    created_tx=row["created_tx"],
+                )
+                merged += 1
+            self.stdout.write(f"native snapshot rows merged: {merged}")
+
         # Backfill display titles for demo fixture listings whose placeholder
         # URIs can never verify: chain URI basename -> catalog entry.
         from apps.blockchain.services.indexer import _catalog_entry

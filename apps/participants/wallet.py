@@ -646,7 +646,15 @@ def native_prepare(request):
         return JsonResponse({"error": f"could not ABI-encode call: {str(exc)[:200]}"}, status=400)
 
     qor = wallet["qor"]
-    if _fetch_account_info(qor) is None:
+    try:
+        account_info = _fetch_account_info(qor)
+    except Exception as exc:  # noqa: BLE001 — REST may be unreachable (e.g. Render sandbox DNS)
+        logger.exception("native prepare: account info read failed")
+        return JsonResponse(
+            {"error": f"QoreChain REST API unreachable ({type(exc).__name__}: {exc}) — cannot prepare a wallet signature on this network"},
+            status=503,
+        )
+    if account_info is None:
         return JsonResponse({"error": "connected account not found on chain (no funds?)"}, status=400)
 
     from qorsdk import build_cross_vm_call

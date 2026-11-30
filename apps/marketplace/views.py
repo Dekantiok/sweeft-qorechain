@@ -85,8 +85,14 @@ def listing_detail(request, listing_id: int):
     )
     import os
 
-    wallet = request.session.get("wallet_account")
-    is_seller = bool(wallet and listing.seller and wallet.lower() == (listing.seller.evm_address or "").lower())
+    wallet = request.session.get("wallet_account") or {}
+    # Note: the session value is a dict ("evm", "qor", ...), never a string;
+    # calling .lower() on it crashed every connected-wallet detail view.
+    is_seller = bool(
+        wallet.get("evm")
+        and listing.seller
+        and wallet["evm"].lower() == (listing.seller.evm_address or "").lower()
+    )
     return render(
         request,
         "marketplace/detail.html",
