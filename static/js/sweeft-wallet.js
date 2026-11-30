@@ -360,6 +360,11 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         const capped = String(opts.amountUqor || "");
         if (!/^\d+$/.test(capped) || Number(capped) <= 0) throw new Error("Amount must be a positive uqor integer.");
         void native;
+        const progress = typeof opts.onProgress === "function" ? opts.onProgress : function () {};
+        function stepError(step, err) {
+            const detail = (err && (err.message || err)) || err;
+            throw new Error(step + ": " + detail);
+        }
 
         async function readVault() {
             const qs = new URLSearchParams({ factory: factoryAddr, master: masterAddr });
@@ -375,18 +380,24 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         let vaultAddr = v.vault;
         let vaultQor = v.vault_qor;
         if (!vaultAddr || /^0x0{40}$/.test(vaultAddr)) {
-            await sendNativeBySpec(
-                factoryAddr, "vaultFor", [me],
-                { contract: "SweeftDepositVaultFactory", memo: "vaultFor" },
-            );
+            progress("step 1/4: approve vault creation in QoreX…");
+            try {
+                await sendNativeBySpec(
+                    factoryAddr, "vaultFor", [me],
+                    { contract: "SweeftDepositVaultFactory", memo: "vaultFor" },
+                );
+            } catch (err) {
+                stepError("step 1/4 vaultFor (create personal vault)", err);
+            }
             await new Promise((r) => setTimeout(r, 3000));
             v = await readVault();
             vaultAddr = v.vault;
             vaultQor = v.vault_qor;
         }
         if (!vaultAddr || /^0x0{40}$/.test(vaultAddr)) {
-            throw new Error("Deposit vault creation not yet visible — try again in a few seconds.");
+            throw new Error("step 1/4 vaultFor: deposit vault creation not yet visible — try again in a few seconds.");
         }
+        progress("vault ready: " + vaultAddr);
 
         // Step 2: fund the personal vault (native bank lane).
         // Prefer the server-resolved qor1 identity; fall back to the raw
@@ -395,8 +406,14 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         let bankTx = "";
         {
             const vaultTarget = vaultQor || vaultAddr;
-            if (!vaultTarget) throw new Error("Deposit vault has no native identity.");
-            bankTx = await sendNativeBankSend(vaultTarget, capped, { memo: "deposit " + actFn });
+            if (!vaultTarget) throw new Error("step 2/4 bank-send: deposit vault has no native identity.");
+            progress("step 2/4: approve the bank transfer in QoreX (funding " + vaultAddr + ")…");
+            try {
+                bankTx = await sendNativeBankSend(vaultTarget, capped, { memo: "deposit " + actFn });
+            } catch (err) {
+                stepError("step 2/4 bank-send (fund personal vault " + vaultAddr + ")", err);
+            }
+            progress("bank transfer sent (" + String(bankTx).slice(0, 18) + "…): waiting for it to land…");
             // Wait for the bank send to LAND before binding: bindDeposit
             // pulls the vault's current balance, so binding too early pulls
             // short and the spend reverts opaquely. Poll the vault balance
@@ -408,24 +425,38 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
                 let bal = 0n;
                 try { bal = BigInt(cur.vault_balance_wei || "0"); } catch (e) { bal = 0n; }
                 if (bal >= needWei) break;
+                const waited = Math.round((Date.now() - t0) / 1000);
+                progress("waiting for bank transfer to land (" + waited + "s): vault " + vaultAddr + " — approve the popup if QoreX is still asking…");
                 if (Date.now() - t0 > 90000) {
-                    throw new Error("Deposit not visible on-chain after 90s — the bank transfer may have failed; check the tx, then retry.");
+                    throw new Error("step 2/4 bank-send: deposit not visible on-chain after 90s (bank tx " + bankTx + ") — check the tx on the explorer, then retry. The funds are still in your vault " + vaultAddr + ", nothing was spent.");
                 }
                 await new Promise((r) => setTimeout(r, 4000));
             }
         }
 
         // Step 3: bind into the master ledger.
-        const bindTx = await sendNativeBySpec(
-            masterAddr, "bindDeposit", [],
-            { contract: opts.contract || "SweeftDisputeBoard", memo: "bindDeposit" },
-        );
+        progress("step 3/4: approve bindDeposit in QoreX…");
+        let bindTx = "";
+        try {
+            bindTx = await sendNativeBySpec(
+                masterAddr, "bindDeposit", [],
+                { contract: opts.contract || "SweeftDisputeBoard", memo: "bindDeposit" },
+            );
+        } catch (err) {
+            stepError("step 3/4 bindDeposit (pull vault " + vaultAddr + " into " + masterAddr + ")", err);
+        }
 
         // Step 4: the spend itself.
-        const spendTx = await sendNativeBySpec(
-            masterAddr, actFn, actArgs || [],
-            { contract: opts.contract || "SweeftDisputeBoard", memo: actFn },
-        );
+        progress("step 4/4: approve " + actFn + " in QoreX…");
+        let spendTx = "";
+        try {
+            spendTx = await sendNativeBySpec(
+                masterAddr, actFn, actArgs || [],
+                { contract: opts.contract || "SweeftDisputeBoard", memo: actFn },
+            );
+        } catch (err) {
+            stepError("step 4/4 " + actFn + " (bind tx " + bindTx + " succeeded — retry the buy, the credit is kept)", err);
+        }
         return { bankTx, bindTx, spendTx, vaultAddr };
     }
 

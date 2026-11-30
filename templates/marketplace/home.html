@@ -313,13 +313,22 @@
         try {
             var data = await buyerJson("/api/ai/ai-buyer/prepare/", { listing_id: candidateId });
             var spec = data.spec;
+            if (spec.fn === "purchaseWithQuoteFromDeposit" && data.checks && data.checks.quote) {
+                try {
+                    var expMs = (Number(spec.args[3]) || 0) * 1000 - Date.now();
+                    if (expMs > 0 && expMs < 10 * 60 * 1000) {
+                        buyerStatus.textContent = "Note: seller quote expires in " + Math.round(expMs / 60000) + " min — approve each QoreX popup promptly, or re-prepare if it lapses.";
+                    }
+                } catch (e0) {}
+            }
             btn.textContent = "Funding vault, then confirm in your wallet…";
+            buyerStatus.textContent = "Funding vault, then confirm in your wallet… (approve each QoreX popup: vault, transfer, bind, buy)";
             // v11 split-fund: personal vault (native bank) -> bind -> spend.
             // The spend itself is non-payable (purchaseFromDeposit), so no
             // tx funds — the chain rejects payable cross-VM.
             var funding = await window.SweeftWallet.depositAndAct(
                 spec.factory, spec.to, spec.fn, spec.args,
-                { contract: spec.contract, amountUqor: spec.amount_uqor },
+                { contract: spec.contract, amountUqor: spec.amount_uqor, onProgress: (m) => { btn.textContent = m.length > 44 ? m.slice(0, 44) + "…" : m; buyerStatus.textContent = m; } },
             );
             console.log("AI buyer purchase tx:", funding.spendTx);
             void broadcastSync();

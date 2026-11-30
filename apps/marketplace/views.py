@@ -175,6 +175,102 @@ def buy_check(request, listing_id: int):
                 },
                 status=409,
             )
+        # v11 split-fund wiring: the marketplace must point at the factory
+        # the browser will fund through — otherwise bindDeposit pulls from
+        # a vault the master never reads and the spend reverts opaquely.
+        import os as _os
+
+        expected_factory = (
+            _os.getenv("SWEEFT_MARKETPLACE_DEPOSIT_FACTORY_ADDRESS", "")
+            or "0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c"
+        )
+        try:
+            wired_factory = market.functions.depositFactory().call()
+        except Exception:
+            wired_factory = None
+        if (
+            isinstance(wired_factory, str)
+            and wired_factory.startswith("0x")
+            and wired_factory.lower() != expected_factory.lower()
+        ):
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": (
+                        "marketplace deposit factory is not wired as expected "
+                        f"(on-chain {wired_factory}, expected {expected_factory}) — "
+                        "bindDeposit would revert; contact the operator"
+                    ),
+                    "code": "factory",
+                },
+                status=409,
+            )
+        # Carrier precheck: escrow creation reverts with NotCarrier when
+        # the listing's logistics partner is set but no longer registered.
+        try:
+            partner = on_chain[8] if len(on_chain) > 9 else None
+            fee = int(on_chain[9]) if len(on_chain) > 9 else 0
+            if partner and str(partner).lower() not in ("0x" + "0" * 40,) and fee > 0:
+                import os as _os2
+
+                from integrations.qorechain.contracts_base import (
+                    artifact_path as _artifact_path,
+                )
+
+                vault_addr = _os2.getenv("SWEEFT_VAULT_ADDRESS", "")
+                if vault_addr:
+                    from integrations.qorechain.contracts_base import (
+                        load_abi as _load_abi,
+                    )
+                    from integrations.qorechain.contracts_base import (
+                        make_contract as _make,
+                    )
+
+                    vault = _make(w3, vault_addr, _load_abi(_artifact_path("SweeftVault")))
+                    if not vault.functions.isCarrier(w3.to_checksum_address(partner)).call():
+                        return JsonResponse(
+                            {
+                                "ok": False,
+                                "error": f"listing's carrier {partner} is no longer registered — the seller must update the listing before it can be bought",
+                                "code": "carrier",
+                            },
+                            status=409,
+                        )
+        except Exception:
+            pass  # unreadable — the spend will surface the real revert
+        # Buyer PQ key: vault escrow creation requires a registered AND
+        # proven ML-DSA-87 key — without it purchaseFromDeposit reverts
+        # with GuardianKeyNotRegistered/Proven (opaque crossvm 14). Fail
+        # fast here with a copyable reason instead.
+        buyer_key = {"registered": None, "proven": None}
+        if wallet:
+            try:
+                from apps.participants.wallet import _pqc_status_via_precompile
+
+                st = _pqc_status_via_precompile(wallet)
+                buyer_key = {"registered": bool(st.get("registered")), "proven": bool(st.get("proven"))}
+                if not st.get("registered"):
+                    return JsonResponse(
+                        {
+                            "ok": False,
+                            "error": "your wallet has no ML-DSA-87 key registered on chain — open QoreX and register/prove it first, then retry",
+                            "code": "buyer_key",
+                            "buyer_key": buyer_key,
+                        },
+                        status=409,
+                    )
+                if not st.get("proven"):
+                    return JsonResponse(
+                        {
+                            "ok": False,
+                            "error": "your wallet's ML-DSA-87 key is registered but not proven — prove possession in QoreX first, then retry",
+                            "code": "buyer_key_unproven",
+                            "buyer_key": buyer_key,
+                        },
+                        status=409,
+                    )
+            except Exception:
+                pass  # chain read failed — leave buyer_key unknown, spend will surface it
         return JsonResponse(
             {
                 "ok": True,
@@ -182,6 +278,8 @@ def buy_check(request, listing_id: int):
                 "price_uqor": str(int(on_chain[1])),
                 "seller_evm": on_chain[0],
                 "on_chain_status": "Active",
+                "deposit_factory": expected_factory,
+                "buyer_key": buyer_key,
             }
         )
     except JsonResponse:

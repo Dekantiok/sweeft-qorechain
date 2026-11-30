@@ -133,11 +133,13 @@ buyButton?.addEventListener("click", async () => {
             throw new Error("This listing has no on-chain metadata hash to pin — it cannot be bought.");
         }
         const uqorWei = PRICE_UQOR * 1000000000000n;
-        buyButton.textContent = "Funding your deposit vault…";
+        var st0 = document.getElementById("buy-status");
+        const showStep = (m) => { buyButton.textContent = m.length > 48 ? m.slice(0, 48) + "…" : m; if (st0) st0.textContent = m; };
+        showStep("Funding your deposit vault…");
         const funding = await window.SweeftWallet.depositAndAct(
             MARKET_FACTORY, MARKETPLACE, "purchaseFromDeposit",
             [LISTING_ID, deadline, PRICE_WEI.toString(), METADATA_HASH],
-            { contract: "SweeftMarketplace", amountUqor: (uqorWei / 1000000000000n).toString() },
+            { contract: "SweeftMarketplace", amountUqor: (uqorWei / 1000000000000n).toString(), onProgress: showStep },
         );
         buyButton.textContent = "Purchased: syncing…";
         setTimeout(async () => {

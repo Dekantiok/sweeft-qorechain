@@ -70,3 +70,37 @@ class BuyCheckTests(TestCase):
         self.assertEqual(r.status_code, 409)
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, Listing.Status.SOLD)
+
+    def test_factory_mismatch_409(self):
+        self._login("0xbuyer")
+        market = self._chain(status=1)
+        market.functions.depositFactory.return_value.call.return_value = (
+            "0x000000000000000000000000000000000000dEaD"
+        )
+        with (
+            mock.patch("integrations.qorechain.client.get_evm_client"),
+            mock.patch("integrations.qorechain.contracts.contract_address", return_value="0xabc"),
+            mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+        ):
+            r = self.client.get("/api/marketplace/31/buy-check/")
+        self.assertEqual(r.status_code, 409, r.content[:200])
+        self.assertIn("deposit factory", r.json()["error"])
+
+    def test_buyer_key_unregistered_409(self):
+        self._login("0xbuyer")
+        market = self._chain(status=1)
+        market.functions.depositFactory.return_value.call.return_value = (
+            "0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c"
+        )
+        with (
+            mock.patch("integrations.qorechain.client.get_evm_client"),
+            mock.patch("integrations.qorechain.contracts.contract_address", return_value="0xabc"),
+            mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+            mock.patch(
+                "apps.participants.wallet._pqc_status_via_precompile",
+                return_value={"registered": False, "proven": False},
+            ),
+        ):
+            r = self.client.get("/api/marketplace/31/buy-check/")
+        self.assertEqual(r.status_code, 409, r.content[:200])
+        self.assertIn("ML-DSA-87", r.json()["error"])

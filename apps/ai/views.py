@@ -579,6 +579,26 @@ def ai_buyer_prepare(request):
     except Exception as exc:  # noqa: BLE001 — chain read failure is a refusal, not a 500
         return JsonResponse({"error": f"on-chain listing check failed: {exc}"}, status=502)
 
+    # Buyer PQ key preflight: vault escrow creation requires a registered
+    # AND proven ML-DSA-87 key — without it purchaseFromDeposit reverts
+    # with GuardianKeyNotRegistered/Proven (opaque crossvm 14). Fail fast.
+    try:
+        from apps.participants.wallet import _pqc_status_via_precompile
+
+        buyer_status = _pqc_status_via_precompile(wallet)
+        if not buyer_status.get("registered"):
+            return JsonResponse(
+                {"error": "your wallet has no ML-DSA-87 key registered on chain — open QoreX and register/prove it first, then retry"},
+                status=409,
+            )
+        if not buyer_status.get("proven"):
+            return JsonResponse(
+                {"error": "your wallet's ML-DSA-87 key is registered but not proven — prove possession in QoreX first, then retry"},
+                status=409,
+            )
+    except Exception:
+        pass  # chain read failed (incl. mocked clients in tests) — the spend surfaces the real revert
+
     # Prefer a usable seller-signed quote (purchaseWithQuoteFromDeposit at a
     # discount) when the seller agent has signed one for this buyer; otherwise
     # plain purchaseFromDeposit at the asking price. BOTH are non-payable:
@@ -629,29 +649,36 @@ def ai_buyer_prepare(request):
 
         prospect = build_quote(listing, wallet, asking_uqor)
         if prospect.get("ok") and seller_mandate.quote_message_hex == prospect.get("message_hex"):
-            # Re-check caps at the negotiated/desk price too.
-            qcaps = tool_check_mandate(
-                "purchase", int(prospect["price_uqor"]) / 1_000_000, wallet=wallet
-            )
-            if qcaps.get("within_caps"):
-                fn = "purchaseWithQuoteFromDeposit"
-                nonce = int(market.functions.quoteNonce(listing_id, w3.to_checksum_address(wallet)).call())
-                message = bytes(
-                    market.functions.buildQuoteMessage(
-                        listing_id, w3.to_checksum_address(wallet),
-                        int(prospect["price_uqor"]) * 10**12, int(prospect["expires_at"]), nonce,
-                    ).call()
+            # A quote that expires mid-flow (4 wallet popups) reverts with
+            # QuoteExpired as an opaque crossvm 14 — require a margin.
+            if int(prospect.get("expires_at") or 0) <= int(time.time()) + 5 * 60:
+                prospect = {"ok": False, "error": "quote expires too soon"}
+            if not prospect.get("ok"):
+                pass  # stale/expiring quote — fall through to plain purchase
+            else:
+                # Re-check caps at the negotiated/desk price too.
+                qcaps = tool_check_mandate(
+                    "purchase", int(prospect["price_uqor"]) / 1_000_000, wallet=wallet
                 )
-                args_list = [
-                    listing_id,
-                    int(time.time()) + 7 * 86400,
-                    str(int(prospect["price_uqor"]) * 10**12),
-                    int(prospect["expires_at"]),
-                    "0x" + prospect["signature_hex"],
-                ]
-                value_qor = int(prospect["price_uqor"]) / 1_000_000
-                value_wei = int(prospect["price_uqor"]) * 10**12
-                quote = {"used": True, "price_qor": value_qor, "nonce": nonce}
+                if qcaps.get("within_caps"):
+                    fn = "purchaseWithQuoteFromDeposit"
+                    nonce = int(market.functions.quoteNonce(listing_id, w3.to_checksum_address(wallet)).call())
+                    message = bytes(
+                        market.functions.buildQuoteMessage(
+                            listing_id, w3.to_checksum_address(wallet),
+                            int(prospect["price_uqor"]) * 10**12, int(prospect["expires_at"]), nonce,
+                        ).call()
+                    )
+                    args_list = [
+                        listing_id,
+                        int(time.time()) + 7 * 86400,
+                        str(int(prospect["price_uqor"]) * 10**12),
+                        int(prospect["expires_at"]),
+                        "0x" + prospect["signature_hex"],
+                    ]
+                    value_qor = int(prospect["price_uqor"]) / 1_000_000
+                    value_wei = int(prospect["price_uqor"]) * 10**12
+                    quote = {"used": True, "price_qor": value_qor, "nonce": nonce}
     if fn == "purchaseFromDeposit":
         args_list = [
             listing_id,
