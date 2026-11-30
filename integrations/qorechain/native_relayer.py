@@ -82,14 +82,41 @@ def _account_info(address: str) -> dict | None:
     }
 
 
+def _evm_pqc_status(unified) -> dict | None:
+    """PQC registration via the EVM ``pqcKeyStatus`` precompile (0x…0a02).
+
+    Fallback for networks where the native REST API is unreachable but the
+    EVM RPC works (e.g. Render's sandbox resolves evm-testnet but not
+    api-testnet): an already-registered key is verifiable on-chain.
+    Returns {"registered": bool} or None when the precompile is unreachable.
+    """
+    try:
+        from apps.blockchain.services.verify import _read_key
+        from integrations.qorechain.client import get_evm_client
+
+        registered, proven, _algo, _pubkey = _read_key(get_evm_client(), unified.cosmos)
+        return {"registered": bool(registered and proven)}
+    except Exception:  # noqa: BLE001 — caller degrades with the REST error
+        return None
+
+
 def ensure_pqc_registered(unified) -> None:
     """Register the account's ML-DSA-87 key if it has none yet.
 
     Mirrors ``tools.qor_lib.ensure_pqc_registered`` (classical enrollment
     tx, then wait until the sequence advances so the next tx uses the
-    fresh sequence).
+    fresh sequence). When the native REST API is unreachable, falls back
+    to the on-chain EVM ``pqcKeyStatus`` precompile for the status check.
     """
-    status = fetch_pqc_status(REST_URL, unified.cosmos)
+    try:
+        status = fetch_pqc_status(REST_URL, unified.cosmos)
+    except Exception as rest_exc:  # noqa: BLE001 — REST down must not block natives on EVM-only networks
+        status = _evm_pqc_status(unified)
+        if status is None:
+            raise RuntimeError(
+                f"PQC key status check failed via {rest_exc} "
+                f"(REST {REST_URL} unreachable, EVM fallback unavailable)"
+            ) from rest_exc
     if status.get("registered"):
         return
     info = _account_info(unified.cosmos)

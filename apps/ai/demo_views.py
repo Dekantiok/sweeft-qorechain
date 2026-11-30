@@ -315,6 +315,30 @@ def _native_funds_unsupported(exc: BaseException) -> bool:
     return "cannot transfer funds" in text or "invalid cross-VM message" in text
 
 
+def _native_transport_failed(exc: BaseException) -> bool:
+    """True when the native REST lane is unreachable (DNS/connect).
+
+    Some deploy environments (e.g. Render's sandbox) cannot resolve the
+    QoreChain REST host while the EVM RPC resolves fine. In that case the
+    native attempt can never succeed and must route to the EVM fallback
+    immediately instead of burning retries.
+    """
+    text = _error_text(exc)
+    return any(
+        marker in text
+        for marker in (
+            "Name or service not known",
+            "Errno -2",
+            "gaierror",
+            "ConnectError",
+            "Failed to establish a new connection",
+            "Failed to connect",
+            "NewConnectionError",
+            "Max retries exceeded",
+        )
+    )
+
+
 def _run_demo_settlement(listing, mandate, seller_unified, buyer_unified):
     """Negotiate → sign → settle. Returns (tx_hash, desk_quote_qor).
 
@@ -406,16 +430,16 @@ def _run_demo_settlement(listing, mandate, seller_unified, buyer_unified):
                 listing.on_chain_id,
                 exc,
             )
-            if _native_funds_unsupported(exc):
-                # Deterministic chain rule for payable calls: no retry
-                # will succeed. Fall back to the EVM lane immediately.
+            if _native_funds_unsupported(exc) or _native_transport_failed(exc):
+                # Deterministic (funds rule or unreachable REST lane): no
+                # retry will succeed. Fall back to the EVM lane immediately.
                 if signature is None:
                     raise RuntimeError(
                         f"native payable unsupported ({exc}); EVM fallback "
                         "aborted before a signature could be built"
                     ) from exc
                 logger.warning(
-                    "demo-run: native payable unsupported (%s); "
+                    "demo-run: native lane unusable (%s); "
                     "falling back to EVM lane",
                     exc,
                 )
