@@ -397,6 +397,22 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
             const vaultTarget = vaultQor || vaultAddr;
             if (!vaultTarget) throw new Error("Deposit vault has no native identity.");
             bankTx = await sendNativeBankSend(vaultTarget, capped, { memo: "deposit " + actFn });
+            // Wait for the bank send to LAND before binding: bindDeposit
+            // pulls the vault's current balance, so binding too early pulls
+            // short and the spend reverts opaquely. Poll the vault balance
+            // (server read, EVM lane) instead of sleeping a fixed delay.
+            const needWei = BigInt(capped) * 1000000000000n;
+            const t0 = Date.now();
+            for (;;) {
+                const cur = await readVault();
+                let bal = 0n;
+                try { bal = BigInt(cur.vault_balance_wei || "0"); } catch (e) { bal = 0n; }
+                if (bal >= needWei) break;
+                if (Date.now() - t0 > 90000) {
+                    throw new Error("Deposit not visible on-chain after 90s — the bank transfer may have failed; check the tx, then retry.");
+                }
+                await new Promise((r) => setTimeout(r, 4000));
+            }
         }
 
         // Step 3: bind into the master ledger.

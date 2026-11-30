@@ -42,6 +42,7 @@ class DepositVaultTests(TestCase):
         # The whole point of the endpoint: a usable native identity, or an
         # explicit failure — never a silent empty string the client must guess.
         self.assertTrue(body["vault_qor"].startswith("qor1"), body)
+        self.assertIn("vault_balance_wei", body)
 
     def test_zero_vault_still_returns_shape(self):
         self._login()

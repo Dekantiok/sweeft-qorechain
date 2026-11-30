@@ -629,7 +629,11 @@ def deposit_vault_address(request):
 
             _logging.getLogger(__name__).exception("deposit vault qor conversion failed")
             vault_qor = ""
-        return JsonResponse({"vault": addr, "vault_qor": vault_qor})
+        try:
+            vault_balance_wei = w3.eth.get_balance(w3.to_checksum_address(addr)) if addr and int(addr, 16) else 0
+        except Exception:
+            vault_balance_wei = 0
+        return JsonResponse({"vault": addr, "vault_qor": vault_qor, "vault_balance_wei": str(vault_balance_wei)})
     except Exception as exc:  # noqa: BLE001 — surfacing honest chain errors
         return JsonResponse({"error": f"vault lookup failed: {exc}"}, status=502)
 
