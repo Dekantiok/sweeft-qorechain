@@ -12,7 +12,7 @@ from django.conf import settings
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import Category, Listing
 
@@ -125,6 +125,69 @@ def listing_new(request):
             "demo_carrier_address": demo_carrier_address,
         },
     )
+
+
+@require_GET
+def buy_check(request, listing_id: int):
+    """Preflight for the wallet Buy button: on-chain truth before signing.
+
+    The DB projection lags EVM-lane sales, so a listing can look ACTIVE
+    locally while already Sold on-chain — spending into that reverts with
+    an opaque cross-VM error. This endpoint reads the contract directly
+    and refuses with a copyable reason instead. Never moves funds.
+    """
+    from django.http import JsonResponse
+
+    from .models import Listing
+
+    listing = Listing.objects.filter(on_chain_id=listing_id).first()
+    if listing is None:
+        return JsonResponse({"ok": False, "error": "listing not found"}, status=404)
+
+    wallet = (request.session.get("wallet_account") or {}).get("evm", "") or ""
+    seller_evm = (listing.seller.evm_address or "") if listing.seller else ""
+    if wallet and seller_evm and wallet.lower() == seller_evm.lower():
+        return JsonResponse(
+            {"ok": False, "error": "cannot buy your own listing — switch wallets or pick another item", "code": "self_buy"},
+            status=403,
+        )
+
+    try:
+        from integrations.qorechain.client import get_evm_client
+        from integrations.qorechain.contracts import artifact_path, contract_address
+        from integrations.qorechain.contracts_base import load_abi, make_contract
+
+        w3 = get_evm_client()
+        market_addr = contract_address("SweeftMarketplace")
+        if not market_addr:
+            raise RuntimeError("SWEEFT_MARKETPLACE_ADDRESS not configured")
+        market = make_contract(w3, market_addr, load_abi(artifact_path("SweeftMarketplace")))
+        on_chain = market.functions.getListing(int(listing_id)).call()
+        status = int(on_chain[3])
+        if status != 1:
+            listing.status = Listing.Status.SOLD if status == 2 else Listing.Status.CANCELLED
+            listing.save(update_fields=["status"])
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": f"listing #{listing_id} is no longer active on chain (sold or cancelled) — pick another item",
+                    "code": "stale",
+                },
+                status=409,
+            )
+        return JsonResponse(
+            {
+                "ok": True,
+                "listing_id": int(listing_id),
+                "price_uqor": str(int(on_chain[1])),
+                "seller_evm": on_chain[0],
+                "on_chain_status": "Active",
+            }
+        )
+    except JsonResponse:
+        raise
+    except Exception as exc:  # noqa: BLE001 — chain read failure is a refusal, not a 500
+        return JsonResponse({"ok": False, "error": f"on-chain check failed: {exc}"}, status=502)
 
 
 @require_POST

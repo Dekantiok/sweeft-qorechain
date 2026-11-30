@@ -10,4 +10,5 @@ urlpatterns = [
     path("marketplace/new/", views.listing_new, name="new"),
     path("marketplace/<int:listing_id>/", views.listing_detail, name="detail"),
     path("api/marketplace/metadata/", views.api_metadata, name="api_metadata"),
+    path("api/marketplace/<int:listing_id>/buy-check/", views.buy_check, name="buy_check"),
 ]

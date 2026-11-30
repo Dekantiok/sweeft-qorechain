@@ -123,6 +123,11 @@ const MARKETPLACE = "{{ marketplace_address }}";
 
 buyButton?.addEventListener("click", async () => {
     try {
+        // Preflight: the DB lags EVM-lane sales, so verify on-chain BEFORE
+        // any wallet signature — a stale/sold/self listing reverts opaquely.
+        buyButton.textContent = "Checking on-chain status…";
+        var pre = await fetch("/api/marketplace/" + LISTING_ID + "/buy-check/").then((r) => r.json());
+        if (!pre.ok) throw new Error(pre.error || "listing unavailable");
         const deadline = Math.floor(Date.now() / 1000) + 7 * 86400;
         if (!/^0x[0-9a-fA-F]{64}$/.test(METADATA_HASH)) {
             throw new Error("This listing has no on-chain metadata hash to pin — it cannot be bought.");
