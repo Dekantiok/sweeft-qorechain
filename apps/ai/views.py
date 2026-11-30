@@ -647,7 +647,6 @@ def ai_buyer_prepare(request):
                     int(time.time()) + 7 * 86400,
                     str(int(prospect["price_uqor"]) * 10**12),
                     int(prospect["expires_at"]),
-                    meta_hash,
                     "0x" + prospect["signature_hex"],
                 ]
                 value_qor = int(prospect["price_uqor"]) / 1_000_000

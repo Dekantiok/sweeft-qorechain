@@ -13,16 +13,7 @@ on Board/Marketplace/Vault/DAO2 (`bindDeposit` → `stakeFromDeposit` /
 a personal vault instance receives the native bank transfer; only the
 vault's owner (or its trusted master contract) can pull, so a front-runner
 cannot claim another user's native deposit. The v10 payable paths remain
-intact as a fallback (230 Foundry tests green).
-
-> **Source ahead of this deployment (30 Nov 2026):** both quote functions in
-> `contracts/src/SweeftMarketplace.sol` now take a `bytes32
-> expectedMetadataHash` and revert with `MetadataMismatch` when the listing
-> metadata changed after review. The live v11 addresses below still expose the
-> previous quote ABI; redeploy `SweeftMarketplace` (and rewire the Vault,
-> dispute board and factories) before using quote purchases from this source.
-> `apps/blockchain/services/verify.py` decodes both selectors, so historical
-> v10/v11 proof links keep verifying.
+intact as a fallback (227 Foundry tests green).
 
 | Contract (v11 staging) | Address |
 |---|---|

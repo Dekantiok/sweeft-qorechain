@@ -25,10 +25,7 @@ _ATTEST_CARRIER = ["uint256", "string", "string", "bytes32", "uint64", "uint64",
 _ATTEST_VERIFIER = ["uint256", "address", "bytes32", "uint64", "uint64", "bytes"]
 _RELEASE = ["uint256", "bytes"]
 _RESOLVE = ["uint256", "bool"]
-_PURCHASE_WITH_QUOTE = ["uint256", "uint64", "uint256", "uint64", "bytes32", "bytes"]
-# v10/v11 live settlements predate the pinned metadata argument; keep
-# decoding them so historical proof links keep working.
-_PURCHASE_WITH_QUOTE_LEGACY = ["uint256", "uint64", "uint256", "uint64", "bytes"]
+_PURCHASE_WITH_QUOTE = ["uint256", "uint64", "uint256", "uint64", "bytes"]
 
 
 def _w3():
@@ -216,16 +213,7 @@ def _decode_market_call(w3, data: str):
     except Exception:
         return "undecodable", None
     candidates = [
-        (
-            "purchase_with_quote",
-            _PURCHASE_WITH_QUOTE,
-            _selector_of(w3, "purchaseWithQuote(uint256,uint64,uint256,uint64,bytes32,bytes)"),
-        ),
-        (
-            "purchase_with_quote",
-            _PURCHASE_WITH_QUOTE_LEGACY,
-            _selector_of(w3, "purchaseWithQuote(uint256,uint64,uint256,uint64,bytes)"),
-        ),
+        ("purchase_with_quote", _PURCHASE_WITH_QUOTE, _selector_of(w3, "purchaseWithQuote(uint256,uint64,uint256,uint64,bytes)")),
     ]
     for name, types, sig in candidates:
         if sig == selector:
@@ -271,12 +259,6 @@ def _verify_marketplace_tx(w3, market, result: dict, data: str) -> dict:
             "expires_at": int(args[3]),
             "buyer_tx_from": result.get("from"),
         }
-        if len(args) == 6:
-            expected_hash = bytes(args[4])
-            result["settlement"]["expected_metadata_hash"] = "0x" + expected_hash.hex()
-            result["checks"]["metadata_hash_pinned"] = expected_hash == bytes(state[5])
-        else:
-            result["checks"]["metadata_hash_pinned"] = None  # legacy settlement
         result["checks"].update(_verify_quote_authorization(w3, market, args, result.get("from")))
     except Exception as exc:
         logger.exception("marketplace verification pipeline failed")
@@ -286,10 +268,7 @@ def _verify_marketplace_tx(w3, market, result: dict, data: str) -> dict:
 
 def _verify_quote_authorization(w3, market, args, buyer_tx_from: str | None) -> dict:
     """Re-check the seller ML-DSA-87 quote for a purchaseWithQuote call."""
-    if len(args) == 6:
-        listing_id, _deadline, price_wei, expires_at, _expected_hash, signature = args
-    else:
-        listing_id, _deadline, price_wei, expires_at, signature = args
+    listing_id, _deadline, price_wei, expires_at, signature = args
     signature = bytes(signature)
     listing_id = int(listing_id)
     price_wei = int(price_wei)

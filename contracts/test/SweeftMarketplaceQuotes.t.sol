@@ -5,7 +5,6 @@ import { Test } from "forge-std/Test.sol";
 import { SweeftVault } from "../src/SweeftVault.sol";
 import { SweeftMarketplace } from "../src/SweeftMarketplace.sol";
 import { SweeftOracleRegistry } from "../src/SweeftOracleRegistry.sol";
-import { SweeftDepositVaultFactory } from "../src/SweeftDepositVault.sol";
 
 /// @dev Key-sensitive key-status mock: each account's pubkey is its address,
 ///      so a signature made under another account's key fails verification.
@@ -46,7 +45,6 @@ contract SweeftMarketplaceQuotesTest is Test {
     SweeftVault internal vault;
     SweeftMarketplace internal market;
     SweeftOracleRegistry internal registry;
-    SweeftDepositVaultFactory internal factory;
 
     address internal seller = address(0x5E11E);
     address internal buyer = address(0xB0B);
@@ -61,8 +59,6 @@ contract SweeftMarketplaceQuotesTest is Test {
         vault = new SweeftVault(address(registry), "qorechain-diana", 200, address(0x7EA5));
         market = new SweeftMarketplace(address(vault));
         vault.setMarketplace(address(market));
-        factory = new SweeftDepositVaultFactory(address(market));
-        market.setDepositFactory(address(factory));
 
         _installPqcMocks();
         QuoteMockKeyStatus ks = QuoteMockKeyStatus(0x0000000000000000000000000000000000000a02);
@@ -99,14 +95,6 @@ contract SweeftMarketplaceQuotesTest is Test {
     function _createListing(uint256 price, uint64 quantity) internal returns (uint256) {
         vm.prank(seller);
         return market.createListing(price, quantity, META_URI, META_HASH);
-    }
-
-    function _fundDeposit(uint256 amount) internal {
-        address depositVault = factory.vaultFor(buyer);
-        vm.deal(depositVault, amount);
-        vm.prank(buyer);
-        market.bindDeposit();
-        assertEq(market.depositCredits(buyer), amount);
     }
 
     // ------------------------------------------------------------------
@@ -148,7 +136,7 @@ contract SweeftMarketplaceQuotesTest is Test {
         vm.deal(buyer, quotePrice);
         vm.prank(buyer);
         uint256 escrowId =
-            market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
+            market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
 
         SweeftVault.Escrow memory e = vault.getEscrow(escrowId);
         assertEq(e.buyer, buyer);
@@ -169,7 +157,7 @@ contract SweeftMarketplaceQuotesTest is Test {
         vm.deal(buyer, quotePrice);
         vm.prank(buyer);
         vm.expectRevert(SweeftMarketplace.BadQuoteSignature.selector);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
         assertEq(market.quoteNonce(listingId, buyer), 0);
     }
 
@@ -183,61 +171,7 @@ contract SweeftMarketplaceQuotesTest is Test {
         vm.deal(buyer, quotePrice);
         vm.prank(buyer);
         vm.expectRevert(SweeftMarketplace.BadQuoteSignature.selector);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
-    }
-
-    function test_PurchaseWithQuote_RejectsMetadataMismatch() public {
-        uint256 listingId = _createListing(1 ether, 1);
-        uint256 quotePrice = 0.9 ether;
-        uint64 expiresAt = _expires(1 days);
-        bytes memory sig = _quoteSig(seller, listingId, buyer, quotePrice, expiresAt);
-
-        vm.deal(buyer, quotePrice);
-        vm.prank(buyer);
-        vm.expectRevert(SweeftMarketplace.MetadataMismatch.selector);
-        market.purchaseWithQuote{ value: quotePrice }(
-            listingId, _deadline(7 days), quotePrice, expiresAt, keccak256("changed"), sig
-        );
-        assertEq(market.quoteNonce(listingId, buyer), 0);
-    }
-
-    // ------------------------------------------------------------------
-    // purchaseWithQuoteFromDeposit
-    // ------------------------------------------------------------------
-
-    function test_PurchaseWithQuoteFromDeposit_Valid() public {
-        uint256 listingId = _createListing(1 ether, 1);
-        uint256 quotePrice = 0.9 ether;
-        uint64 expiresAt = _expires(1 days);
-        bytes memory sig = _quoteSig(seller, listingId, buyer, quotePrice, expiresAt);
-        _fundDeposit(1 ether);
-
-        vm.prank(buyer);
-        uint256 escrowId = market.purchaseWithQuoteFromDeposit(
-            listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig
-        );
-
-        assertEq(market.depositCredits(buyer), 0.1 ether);
-        SweeftVault.Escrow memory escrow = vault.getEscrow(escrowId);
-        assertEq(escrow.buyer, buyer);
-        assertEq(escrow.seller, seller);
-        assertEq(escrow.amount, quotePrice);
-    }
-
-    function test_PurchaseWithQuoteFromDeposit_RejectsMetadataMismatch() public {
-        uint256 listingId = _createListing(1 ether, 1);
-        uint256 quotePrice = 0.9 ether;
-        uint64 expiresAt = _expires(1 days);
-        bytes memory sig = _quoteSig(seller, listingId, buyer, quotePrice, expiresAt);
-        _fundDeposit(1 ether);
-
-        vm.prank(buyer);
-        vm.expectRevert(SweeftMarketplace.MetadataMismatch.selector);
-        market.purchaseWithQuoteFromDeposit(
-            listingId, _deadline(7 days), quotePrice, expiresAt, keccak256("changed"), sig
-        );
-        assertEq(market.depositCredits(buyer), 1 ether);
-        assertEq(market.quoteNonce(listingId, buyer), 0);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
     }
 
     function test_PurchaseWithQuote_Expired() public {
@@ -250,7 +184,7 @@ contract SweeftMarketplaceQuotesTest is Test {
         vm.deal(buyer, quotePrice);
         vm.prank(buyer);
         vm.expectRevert(SweeftMarketplace.QuoteExpired.selector);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
         assertEq(market.quoteNonce(listingId, buyer), 0);
     }
 
@@ -262,18 +196,18 @@ contract SweeftMarketplaceQuotesTest is Test {
 
         vm.deal(buyer, 2 ether);
         vm.prank(buyer);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
         assertEq(market.quoteNonce(listingId, buyer), 1);
 
         // Same signature again: its nonce (0) is spent.
         vm.prank(buyer);
         vm.expectRevert(SweeftMarketplace.QuoteReplayed.selector);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
 
         // A fresh quote at the new nonce still works.
         bytes memory sig2 = _quoteSig(seller, listingId, buyer, quotePrice, expiresAt);
         vm.prank(buyer);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig2);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig2);
         assertEq(market.quoteNonce(listingId, buyer), 2);
     }
 
@@ -286,7 +220,7 @@ contract SweeftMarketplaceQuotesTest is Test {
         vm.deal(buyer, quotePrice);
         vm.prank(buyer);
         vm.expectRevert(SweeftMarketplace.PriceAboveMax.selector);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
         assertEq(market.quoteNonce(listingId, buyer), 0);
     }
 
@@ -302,7 +236,7 @@ contract SweeftMarketplaceQuotesTest is Test {
         vm.deal(buyer, quotePrice);
         vm.prank(buyer);
         vm.expectRevert(SweeftMarketplace.SellerKeyNotRegistered.selector);
-        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, META_HASH, sig);
+        market.purchaseWithQuote{ value: quotePrice }(listingId, _deadline(7 days), quotePrice, expiresAt, sig);
     }
 
     function test_PurchaseWithQuote_GarbageSignature() public {
@@ -311,7 +245,7 @@ contract SweeftMarketplaceQuotesTest is Test {
         vm.prank(buyer);
         vm.expectRevert(SweeftMarketplace.BadQuoteSignature.selector);
         market.purchaseWithQuote{ value: 1 ether }(
-            listingId, _deadline(7 days), 1 ether, _expires(1 days), META_HASH, hex"deadbeef"
+            listingId, _deadline(7 days), 1 ether, _expires(1 days), hex"deadbeef"
         );
         assertEq(market.quoteNonce(listingId, buyer), 0);
     }
