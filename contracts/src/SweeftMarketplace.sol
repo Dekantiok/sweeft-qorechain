@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import { SweeftVault } from "./SweeftVault.sol";
+import { SweeftDepositVault, SweeftDepositVaultFactory } from "./SweeftDepositVault.sol";
 
 /// @title SweeftMarketplace — on-chain listings and purchase flow
 /// @notice Source of truth for listings: seller, price, status, quantity.
@@ -79,12 +80,21 @@ contract SweeftMarketplace {
 
     SweeftVault public immutable vault;
 
+    /// @notice v11 deposit vault factory (per-user native funding vaults).
+    /// @dev One-shot wiring via `setDepositFactory`; zero = native-deposit
+    /// path disabled (pure payable path stays, for old versions).
+    address public depositFactory;
+    /// @notice Unclaimed native deposits credited to each user's master ledger.
+    mapping(address => uint256) public depositCredits;
+
     // QoreChain PQC precompiles (same addresses as SweeftVault).
     IPQCVerify internal constant PQC_VERIFY = IPQCVerify(0x0000000000000000000000000000000000000a01);
     IPQCKeyStatus internal constant PQC_KEYS = IPQCKeyStatus(0x0000000000000000000000000000000000000a02);
 
     uint256 public listingCount;
     mapping(uint256 => Listing) public listings;
+
+    receive() external payable {}
 
     /// @notice Per-(listing, buyer) quote nonce: the only nonce a seller
     ///         signature is valid for. Advances on each quoted purchase,
@@ -95,6 +105,16 @@ contract SweeftMarketplace {
         if (vaultAddress == address(0)) revert InvalidMetadata();
         vault = SweeftVault(vaultAddress);
     }
+
+    /// @notice Wire the v11 deposit vault factory once (one-shot).
+    function setDepositFactory(address factory) external {
+        if (factory == address(0) || depositFactory != address(0)) revert InvalidMetadata();
+        depositFactory = factory;
+        emit DepositFactoryWired(factory);
+    }
+
+    event DepositFactoryWired(address indexed factory);
+    event DepositBound(address indexed user, address indexed vault, uint256 amount);
 
     // ------------------------------------------------------------------
     // Seller actions
@@ -313,6 +333,103 @@ contract SweeftMarketplace {
 
     function getListing(uint256 listingId) external view returns (Listing memory) {
         return listings[listingId];
+    }
+
+    // ------------------------------------------------------------------
+    // v11 native funding (personal deposit vaults)
+    // ------------------------------------------------------------------
+
+    /// @notice Pull the caller's personal deposit vault balance into this
+    ///         marketplace's ledger. Call after native funding arrives in the
+    ///         personal vault — two non-payable native calls, no cross-VM
+    ///         `funds` needed.
+    function bindDeposit() external returns (uint256 credited) {
+        if (depositFactory == address(0)) revert InvalidMetadata();
+        address vaultAddr = SweeftDepositVaultFactory(depositFactory).vaultOf(msg.sender);
+        if (vaultAddr == address(0)) revert InvalidMetadata();
+        credited = SweeftDepositVault(payable(vaultAddr)).pullTo(address(this));
+        if (credited == 0) revert InvalidMetadata();
+        depositCredits[msg.sender] += credited;
+        emit DepositBound(msg.sender, vaultAddr, credited);
+    }
+
+    /// @notice buy a listing using deposits already bound from the user's
+    ///         personal vault (non-payable twin of `purchase`).
+    function purchaseFromDeposit(
+        uint256 listingId,
+        uint64 deliveryDeadline,
+        uint256 maxPrice,
+        bytes32 expectedMetadataHash
+    ) external returns (uint256 escrowId) {
+        Listing storage listing = listings[listingId];
+        if (listing.status != ListingStatus.Active) revert ListingNotActive();
+        if (listing.quantity == 0) revert OutOfStock();
+        if (listing.price > maxPrice) revert PriceAboveMax();
+        if (listing.metadataHash != expectedMetadataHash) revert MetadataMismatch();
+        if (depositCredits[msg.sender] < listing.price) revert WrongPayment();
+        if (msg.sender == listing.seller) revert InvalidBuyer();
+
+        depositCredits[msg.sender] -= listing.price;
+        listing.quantity -= 1;
+        if (listing.quantity == 0) {
+            listing.status = ListingStatus.Sold;
+        }
+        listing.updatedAt = uint64(block.timestamp);
+
+        escrowId = vault.createEscrowWithLogistics{value: listing.price}(
+            msg.sender, listing.seller, listing.logisticsPartner, deliveryDeadline, listing.price, listing.logisticsFee
+        );
+
+        emit ListingPurchased(listingId, escrowId, msg.sender, listing.seller, listing.price);
+    }
+
+    /// @notice quote path from deposits (non-payable twin of purchaseWithQuote).
+    ///         Seller signature verified exactly as in the payable path —
+    ///         the money simply comes from deposit credits, not msg.value.
+    function purchaseWithQuoteFromDeposit(
+        uint256 listingId,
+        uint64 deliveryDeadline,
+        uint256 quotePrice,
+        uint64 expiresAt,
+        bytes calldata signature
+    ) external returns (uint256 escrowId) {
+        Listing storage listing = listings[listingId];
+        if (listing.status != ListingStatus.Active) revert ListingNotActive();
+        if (listing.quantity == 0) revert OutOfStock();
+        if (msg.sender == listing.seller) revert InvalidBuyer();
+        if (quotePrice == 0) revert InvalidPrice();
+        if (quotePrice > listing.price) revert PriceAboveMax();
+        if (depositCredits[msg.sender] < quotePrice) revert WrongPayment();
+        if (expiresAt <= block.timestamp) revert QuoteExpired();
+
+        uint256 nonce = quoteNonce[listingId][msg.sender];
+        (bool registered,, bytes memory pubkey, bool proven) = PQC_KEYS.pqcKeyStatus(listing.seller);
+        if (!registered || pubkey.length == 0) revert SellerKeyNotRegistered();
+        if (!proven) revert SellerKeyNotProven();
+
+        bytes memory payload = _quotePayload(listingId, msg.sender, quotePrice, expiresAt, nonce);
+        if (!PQC_VERIFY.pqcVerify(pubkey, signature, payload)) {
+            if (nonce > 0) {
+                bytes memory replayed =
+                    _quotePayload(listingId, msg.sender, quotePrice, expiresAt, nonce - 1);
+                if (PQC_VERIFY.pqcVerify(pubkey, signature, replayed)) revert QuoteReplayed();
+            }
+            revert BadQuoteSignature();
+        }
+
+        quoteNonce[listingId][msg.sender] = nonce + 1;
+        depositCredits[msg.sender] -= quotePrice;
+        listing.quantity -= 1;
+        if (listing.quantity == 0) {
+            listing.status = ListingStatus.Sold;
+        }
+        listing.updatedAt = uint64(block.timestamp);
+
+        escrowId = vault.createEscrowWithLogistics{value: quotePrice}(
+            msg.sender, listing.seller, listing.logisticsPartner, deliveryDeadline, quotePrice, listing.logisticsFee
+        );
+
+        emit ListingPurchased(listingId, escrowId, msg.sender, listing.seller, quotePrice);
     }
 
     // ------------------------------------------------------------------
