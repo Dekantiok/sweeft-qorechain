@@ -105,8 +105,17 @@ def contract(w3: Web3, name: str):
     address = os.getenv(CONTRACTS[name], "")
     if not address:
         die(f"{CONTRACTS[name]} missing in .env")
+    # Prefer the forge artifact; when absent (e.g. Render, where contracts are
+    # never built), fall back to the repo-tracked ABI — identical source.
     artifact = REPO_ROOT / "contracts" / "out" / f"{name}.sol" / f"{name}.json"
-    abi = json.loads(artifact.read_text())["abi"]
+    if artifact.exists():
+        abi = json.loads(artifact.read_text())["abi"]
+    else:
+        tracked = REPO_ROOT / "integrations" / "qorechain" / "abi" / f"{name}.json"
+        if not tracked.exists():
+            die(f"no ABI for {name}: forge artifact and tracked ABI both missing")
+        payload = json.loads(tracked.read_text())
+        abi = payload["abi"] if isinstance(payload, dict) and "abi" in payload else payload
     return w3.eth.contract(address=w3.to_checksum_address(address), abi=abi)
 
 
