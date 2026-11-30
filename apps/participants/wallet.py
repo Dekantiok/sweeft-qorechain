@@ -648,12 +648,13 @@ def native_prepare(request):
     qor = wallet["qor"]
     try:
         account_info = _fetch_account_info(qor)
+        account_check = "checked"
     except Exception as exc:  # noqa: BLE001 — REST may be unreachable (e.g. Render sandbox DNS)
-        logger.exception("native prepare: account info read failed")
-        return JsonResponse(
-            {"error": f"QoreChain REST API unreachable ({type(exc).__name__}: {exc}) — cannot prepare a wallet signature on this network"},
-            status=503,
-        )
+        # The pre-check only proves the account exists; QoreX verifies the
+        # message at signing time, so an unreachable REST must never hard-fail.
+        logger.exception("native prepare: account read failed, continuing without pre-check")
+        account_info = {"account_number": 0, "sequence": 0}
+        account_check = "unverified"
     if account_info is None:
         return JsonResponse({"error": "connected account not found on chain (no funds?)"}, status=400)
 
@@ -684,6 +685,7 @@ def native_prepare(request):
             "memo": memo,
             "gasLimit": gas_limit,
             "gas_estimated": gas_estimated,
+            "account_check": account_check,
             "sender": qor,
             "to": to_evm,
             "fn": fn_name,

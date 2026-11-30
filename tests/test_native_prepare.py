@@ -145,11 +145,11 @@ class NativePrepareTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertIn("not found on chain", resp.json()["error"])
 
-    def test_rest_transport_failure_is_503_not_500(self):
+    def test_rest_transport_failure_is_degraded_not_500(self):
         # Render's sandbox cannot resolve the native REST host: the account
-        # read raises (DNS) instead of returning None. It must surface as an
-        # honest JSON 503, never a bare 500 (regression: judge hits the AI
-        # Buyer "Buy" button and only sees "internal server error").
+        # read raises (DNS) instead of returning None. The prepare endpoint
+        # must degrade gracefully (fallback gas limit, flagged unverified)
+        # and still return the wallet spec — never a bare 500.
         with patch(
             "apps.participants.wallet._fetch_account_info",
             side_effect=ConnectionError("[Errno -2] Name or service not known"),
@@ -160,5 +160,7 @@ class NativePrepareTests(TestCase):
                 "contract_name": "SweeftMarketplace",
                 "args": [1, 3600, 1, "0x" + "cd" * 32],
             }, content_type="application/json")
-        self.assertEqual(resp.status_code, 503)
-        self.assertIn("REST API unreachable", resp.json()["error"])
+        self.assertEqual(resp.status_code, 200, resp.content)
+        body = resp.json()
+        self.assertEqual(body["account_check"], "unverified")
+        self.assertFalse(body["gas_estimated"])
