@@ -21,7 +21,7 @@ contract HandoverScript is Script {
         uint256 deployerKey = vm.envUint("DEPLOYER_PRIVATE_KEY");
         address deployer = vm.envAddress("DEPLOYER_ADDRESS");
         address registryAddr = vm.envAddress("SWEEFT_ORACLE_REGISTRY_ADDRESS");
-        address vaultAddr = vm.envAddress("SWEEFT_VAULT_ADDRESS");
+        address payable vaultAddr = payable(vm.envAddress("SWEEFT_VAULT_ADDRESS"));
         address boardAddr = vm.envAddress("SWEEFT_DISPUTE_BOARD_ADDRESS");
         address treasury = vm.envOr("SWEEFT_TREASURY_ADDRESS", deployer);
 
