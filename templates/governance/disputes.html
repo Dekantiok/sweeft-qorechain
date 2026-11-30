@@ -254,20 +254,27 @@ async function nativeTx(fn, args, valueQor) {
     return window.SweeftWallet.sendNativeBySpec(BOARD, fn, args, opts);
 }
 
-document.getElementById("stake-button")?.addEventListener("click", async () => {
+document.getElementById("stake-button")?.addEventListener("click", async function () {
+    const stakeBtn = document.getElementById("stake-button");
     try {
         // v11 split-funding: wallet funds a personal deposit vault over the
         // native bank lane (payable CrossVM is rejected by the chain), then
         // binds + stakes. Old payable stake path kept as fallback below.
         const uqor = (STAKE_WEI + 1000000000000n - 1n) / 1000000000000n;
+        stakeBtn.disabled = true;
+        stakeBtn.textContent = "Funding vault, then confirm in your wallet…";
         const result = await window.SweeftWallet.depositAndAct(
             BOARD_FACTORY, BOARD, "stakeFromDeposit", [STAKE_WEI.toString()],
             { contract: "SweeftDisputeBoard", amountUqor: uqor.toString() },
         );
-        document.getElementById("my-stake").textContent = "pending…";
+        stakeBtn.textContent = "Staked — syncing…";
         console.log("stake tx", result.spendTx);
         setTimeout(() => location.reload(), 5000);
-    } catch (err) { alert("Stake failed: " + (err.message || err)); }
+    } catch (err) {
+        stakeBtn.disabled = false;
+        stakeBtn.textContent = "Stake";
+        alert("Stake failed: " + (err.message || err));
+    }
 });
 
 document.getElementById("unstake-button")?.addEventListener("click", async () => {
