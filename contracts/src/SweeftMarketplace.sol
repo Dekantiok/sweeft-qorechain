@@ -103,7 +103,7 @@ contract SweeftMarketplace {
 
     constructor(address vaultAddress) {
         if (vaultAddress == address(0)) revert InvalidMetadata();
-        vault = SweeftVault(vaultAddress);
+        vault = SweeftVault(payable(vaultAddress));
     }
 
     /// @notice Wire the v11 deposit vault factory once (one-shot).

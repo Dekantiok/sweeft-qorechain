@@ -214,7 +214,7 @@ contract SweeftDisputeBoard {
 
     constructor(address vaultAddress, address treasuryAddress) {
         if (vaultAddress == address(0) || treasuryAddress == address(0)) revert ZeroAmount();
-        vault = SweeftVault(vaultAddress);
+        vault = SweeftVault(payable(vaultAddress));
         treasury = treasuryAddress;
         owner = msg.sender;
     }

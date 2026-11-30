@@ -29,6 +29,8 @@ pragma solidity ^0.8.24;
 ///        - carrier attestation is bound to (escrow, carrier, status, nonce)
 ///        - verifier attestation requires a registry threshold (M-of-N)
 ///        - payouts are push-with-credit-fallback and guarded against reentrancy
+import { SweeftDepositVault, SweeftDepositVaultFactory } from "./SweeftDepositVault.sol";
+
 contract SweeftVault {
     // ------------------------------------------------------------------
     // Types
@@ -99,6 +101,15 @@ contract SweeftVault {
     event LogisticsHeld(uint256 indexed escrowId, address indexed buyer, uint256 amount);
     event CreditsAccrued(address indexed account, uint256 amount);
     event CreditsWithdrawn(address indexed account, uint256 amount);
+
+    /// @notice v11 deposit vault factory (per-user native funding vaults).
+    /// @dev One-shot wiring via `setDepositFactory`; zero = native-deposit
+    /// path disabled (pure payable path stays, for old versions).
+    address public depositFactory;
+    /// @notice Unclaimed native deposits credited to each user's master ledger.
+    mapping(address => uint256) public depositCredits;
+    event DepositFactoryWired(address indexed factory);
+    event DepositBound(address indexed user, address indexed vault, uint256 amount);
 
     // ------------------------------------------------------------------
     // Errors
@@ -233,6 +244,15 @@ contract SweeftVault {
         owner = msg.sender;
         deployer = msg.sender;
         deployedAt = block.timestamp;
+    }
+
+    receive() external payable {}
+
+    /// @notice Wire the v11 deposit vault factory once (one-shot; deployer).
+    function setDepositFactory(address factory) external {
+        if (factory == address(0) || depositFactory != address(0)) revert AlreadyWired();
+        depositFactory = factory;
+        emit DepositFactoryWired(factory);
     }
 
     modifier onlyOwner() {
@@ -398,6 +418,38 @@ contract SweeftVault {
 
         e.status = EscrowStatus.Funded;
         emit EscrowFunded(escrowId, e.buyer, msg.value);
+    }
+
+    /// @notice Pull the caller's personal deposit vault balance into this
+    ///         vault's ledger. Call after the vault has received funds —
+    ///         the user funds the personal vault via the *native* lane,
+    ///         then calls this from QoreX.
+    /// @dev Uses the vault's own balance; shared custody would be
+    ///      front-runnable, per-user instances are not (see
+    ///      SweeftDepositVault).
+    function bindDeposit() external returns (uint256 credited) {
+        if (depositFactory == address(0)) revert AlreadyWired();
+        address vaultAddr = SweeftDepositVaultFactory(depositFactory).vaultOf(msg.sender);
+        if (vaultAddr == address(0)) revert InvalidEscrow();
+        credited = SweeftDepositVault(payable(vaultAddr)).pullTo(address(this));
+        if (credited == 0) revert InvalidAmount();
+        depositCredits[msg.sender] += credited;
+        emit DepositBound(msg.sender, vaultAddr, credited);
+    }
+
+    /// @notice Fund an escrow from bound deposit credits (non-payable twin of
+    ///         `fundEscrow`) — the native-lane route when payable cross-VM
+    ///         is unavailable.
+    function fundFromDeposit(uint256 escrowId) external {
+        Escrow storage e = escrows[escrowId];
+        if (e.buyer == address(0)) revert InvalidEscrow();
+        if (e.status != EscrowStatus.None) revert InvalidStatus();
+        if (msg.sender != e.buyer) revert NotBuyer();
+        if (depositCredits[msg.sender] < e.amount) revert WrongDeposit();
+
+        depositCredits[msg.sender] -= e.amount;
+        e.status = EscrowStatus.Funded;
+        emit EscrowFunded(escrowId, e.buyer, e.amount);
     }
 
     function markFulfilled(uint256 escrowId) external {
