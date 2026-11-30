@@ -579,14 +579,23 @@ def ai_buyer_prepare(request):
     except Exception as exc:  # noqa: BLE001 — chain read failure is a refusal, not a 500
         return JsonResponse({"error": f"on-chain listing check failed: {exc}"}, status=502)
 
-    # Prefer a usable seller-signed quote (purchaseWithQuote at a discount)
-    # when the seller agent has signed one for this buyer; otherwise plain
-    # purchase at the asking price.
-    fn = "purchase"
+    # Prefer a usable seller-signed quote (purchaseWithQuoteFromDeposit at a
+    # discount) when the seller agent has signed one for this buyer; otherwise
+    # plain purchaseFromDeposit at the asking price. BOTH are non-payable:
+    # the money moves from the buyer's deposit credits (bound from their
+    # personal vault first), never as tx funds — the chain rejects payable
+    # cross-VM, so the payable twins can never settle from a wallet.
+    import os as _os
+
+    fn = "purchaseFromDeposit"
     args_list: list = []
     value_qor = ask_price_qor
     value_wei = asking_uqor * 10**12
     quote: dict = {"used": False}
+    factory_addr = (
+        _os.getenv("SWEEFT_MARKETPLACE_DEPOSIT_FACTORY_ADDRESS", "")
+        or "0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c"
+    )
     seller_mandate = (
         SellerAgentMandate.objects.filter(
             listing=listing, seller=listing.seller,
@@ -605,7 +614,7 @@ def ai_buyer_prepare(request):
                 "purchase", int(prospect["price_uqor"]) / 1_000_000, wallet=wallet
             )
             if qcaps.get("within_caps"):
-                fn = "purchaseWithQuote"
+                fn = "purchaseWithQuoteFromDeposit"
                 nonce = int(market.functions.quoteNonce(listing_id, w3.to_checksum_address(wallet)).call())
                 message = bytes(
                     market.functions.buildQuoteMessage(
@@ -623,7 +632,7 @@ def ai_buyer_prepare(request):
                 value_qor = int(prospect["price_uqor"]) / 1_000_000
                 value_wei = int(prospect["price_uqor"]) * 10**12
                 quote = {"used": True, "price_qor": value_qor, "nonce": nonce}
-    if fn == "purchase":
+    if fn == "purchaseFromDeposit":
         meta_hash = str(listing.metadata_hash or "")
         if not meta_hash.startswith("0x") or len(meta_hash) != 66:
             return JsonResponse(
@@ -652,9 +661,11 @@ def ai_buyer_prepare(request):
         "action_id": action.pk,
         "spec": {
             "to": market_addr,
+            "factory": factory_addr,
             "fn": fn,
             "args": args_list,
             "value_qor": str(round(value_qor, 6)),
+            "amount_uqor": str(amount_uqor),
             "contract": "SweeftMarketplace",
             "memo": f"AI buyer purchase #{listing_id} (mandate #{mandate.pk})",
         },

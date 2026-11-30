@@ -370,11 +370,12 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         }
 
         // Step 1: ensure the personal vault exists (create once, then resolve).
+        // NOTE: the vault factory has its own ABI — never use opts.contract here.
         let vaultAddr = await readVault();
         if (!vaultAddr || /^0x0{40}$/.test(vaultAddr)) {
             await sendNativeBySpec(
                 factoryAddr, "vaultFor", [me],
-                { contract: opts.contract || "SweeftDepositVaultFactory", memo: "vaultFor" },
+                { contract: "SweeftDepositVaultFactory", memo: "vaultFor" },
             );
             await new Promise((r) => setTimeout(r, 3000));
             vaultAddr = await readVault();

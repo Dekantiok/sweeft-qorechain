@@ -160,7 +160,10 @@ class AiBuyerTests(TestCase):
             )
         self.assertEqual(r.status_code, 200, r.content.decode()[:300])
         data = r.json()
-        self.assertEqual(data["spec"]["fn"], "purchase")
+        self.assertEqual(data["spec"]["fn"], "purchaseFromDeposit")
+        # Non-payable split-fund: the spec funds via deposit vault, never tx value.
+        self.assertIn("factory", data["spec"])
+        self.assertIn("amount_uqor", data["spec"])
         self.assertEqual(data["spec"]["contract"], "SweeftMarketplace")
         action = AgentAction.objects.get(pk=data["action_id"])
         self.assertEqual(action.outcome, AgentAction.Outcome.PLANNED)

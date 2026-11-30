@@ -313,13 +313,17 @@
         try {
             var data = await buyerJson("/api/ai/ai-buyer/prepare/", { listing_id: candidateId });
             var spec = data.spec;
-            btn.textContent = "Confirm in your wallet…";
-            var tx = await window.SweeftWallet.sendNativeBySpec(
-                spec.to, spec.fn, spec.args,
-                { contract: spec.contract, valueQor: spec.value_qor, memo: spec.memo }
+            btn.textContent = "Funding vault, then confirm in your wallet…";
+            // v11 split-fund: personal vault (native bank) -> bind -> spend.
+            // The spend itself is non-payable (purchaseFromDeposit), so no
+            // tx funds — the chain rejects payable cross-VM.
+            var funding = await window.SweeftWallet.depositAndAct(
+                spec.factory, spec.to, spec.fn, spec.args,
+                { contract: spec.contract, amountUqor: spec.amount_uqor },
             );
+            console.log("AI buyer purchase tx:", funding.spendTx);
             void broadcastSync();
-            var done = await buyerJson("/api/ai/ai-buyer/confirm/", { action_id: data.action_id, tx_hash: tx });
+            var done = await buyerJson("/api/ai/ai-buyer/confirm/", { action_id: data.action_id, tx_hash: funding.spendTx });
             buyerStatus.innerHTML = "Bought. Receipt: <a class='underline' href='" + done.proof_url + "'>tx proof</a> · <a class='underline' href='" + done.verify_url + "'>PQ verify</a>";
         } catch (err) {
             buyerStatus.textContent = "Purchase did not complete: " + (err.message || err);

@@ -56,6 +56,26 @@ def _unified(index: int):
     return derive_unified_account(_mnemonic(), index=index)
 
 
+def _seller_index_for(evm_address: str) -> int | None:
+    """Resolve a team seller's mnemonic index from their EVM address.
+
+    The v11 inventory was created by several team wallets (idx 2-5, ...),
+    while the original demo assumed seller idx1 only. The team mnemonic is
+    server-side in this demo path, so any team seller's key can sign —
+    resolve which index owns the listing instead of hardcoding idx1.
+    """
+    want = (evm_address or "").lower()
+    if not want:
+        return None
+    for i in range(0, 64):
+        try:
+            if _unified(i).evm.lower() == want:
+                return i
+        except Exception:
+            continue
+    return None
+
+
 def _marketplace():
     """Web3 contract handle for SweeftMarketplace (reads)."""
     from integrations.qorechain.client import get_evm_client
@@ -70,27 +90,21 @@ def _marketplace():
     return w3, market, address
 
 
-def _pick_demo_listing(seller_unified):
-    """First ACTIVE seeded listing owned by demo seller idx1 (DB).
+def _pick_demo_listing(seller_unified=None):
+    """Cheapest ACTIVE team-seller listing (DB), any team seller.
 
-    Per spec: Listing.objects.filter(status=active,
-    seller__evm_address=idx1.evm).first(). Participant evm_address values
-    are stored lowercase while derive_unified_account returns checksummed,
-    so compare lowercase (a case-sensitive match would miss every row).
-    Zero-price rows (DB projection artefacts, e.g. on_chain_id 0) are
-    skipped — they cannot be quoted. Cheapest-first (then on_chain_id)
-    keeps the repeatable demo cheap and deterministic: listing #1 at
-    0.06 QOR asking wins first (not the 5 QOR listing #105 a
-    newest-first .first() would return), and repeat clicks stay cheap
-    (0.069, 0.14, 0.166, ...) instead of jumping to listing #3 at 1.68.
+    Originally idx1-only; the v11 inventory spans several team wallets, so
+    the picker now takes the cheapest active listing from ANY team seller
+    (judge wallets are never seeded, so any DB seller is team-run). The
+    actual signing key is resolved per-listing via `_seller_index_for`.
+    Zero-price rows (DB projection artefacts) are skipped — they cannot be
+    quoted. Cheapest-first keeps the repeatable demo cheap and deterministic.
     """
     from apps.marketplace.models import Listing
 
-    seller_evm_lc = seller_unified.evm.lower()
     listing = (
         Listing.objects.filter(
             status=Listing.Status.ACTIVE,
-            seller__evm_address=seller_evm_lc,
             price_uqor__gt=0,
         )
         .order_by("price_uqor", "on_chain_id")
@@ -522,7 +536,6 @@ def demo_run(request):
         return JsonResponse({"ok": False, "error": "POST required"}, status=405)
 
     try:
-        seller_unified = _unified(DEMO_SELLER_INDEX)
         buyer_unified = _unified(DEMO_BUYER_INDEX)
     except Exception as exc:  # invalid/malformed mnemonic, unregistered key, ...
         return JsonResponse(
@@ -538,7 +551,7 @@ def demo_run(request):
 
     try:
         _, _, marketplace_address = _marketplace()
-        listing = _pick_demo_listing(seller_unified)
+        listing = _pick_demo_listing()
         # The DB projection lags EVM-lane changes (already-sold listings keep
         # a stale ACTIVE row). Walk candidates cheapest-first, verifying
         # on-chain status per pick: stale-sold rows are corrected locally and
@@ -546,25 +559,33 @@ def demo_run(request):
         _STATUS_DB = {2: Listing.Status.SOLD, 3: Listing.Status.CANCELLED}
         w3, market, _ = _marketplace()
         tries = 0
+        seller_unified = None
         while listing is not None and tries < 20:
             tries += 1
             on_chain = market.functions.getListing(listing.on_chain_id).call()
             on_chain_status = int(on_chain[3])  # 1 = Active, 2 = Sold, 3 = Cancelled
             if on_chain_status == 1:
-                break
+                seller_idx = _seller_index_for(listing.seller.evm_address if listing.seller else "")
+                if seller_idx is not None:
+                    seller_unified = _unified(seller_idx)
+                    break
+                # Listing belongs to a wallet outside the team mnemonic —
+                # cannot sign for it; skip honestly.
             if on_chain_status in _STATUS_DB:
                 listing.status = _STATUS_DB[on_chain_status]
                 listing.save(update_fields=["status"])
-            listing = _pick_demo_listing(seller_unified)
-        if listing is None or tries >= 20:
+            listing = _pick_demo_listing()
+            seller_unified = None
+        if listing is None or tries >= 20 or seller_unified is None:
             # No usable seeded listing. Creating one needs the native lane
             # (MsgCrossVMCall), which is unreachable from sandboxes whose
             # egress blocks the Cosmos REST host — surface that honestly
             # instead of a raw DNS error.
             try:
                 listing, _create_tx = _create_fresh_demo_listing(
-                    seller_unified, marketplace_address
+                    _unified(DEMO_SELLER_INDEX), marketplace_address
                 )
+                seller_unified = _unified(DEMO_SELLER_INDEX)
             except Exception as exc:  # noqa: BLE001 — native lane down
                 text = str(exc)
                 if any(m in text for m in ("Name or service not known", "Errno -2", "gaierror", "ConnectError", "Failed to connect")):
