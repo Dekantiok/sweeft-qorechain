@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 
 from config.ratelimit import is_rate_limited
 
-from .services.indexer import sync_all
+from .services.indexer import sync_all, sync_evm_backfill
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,15 @@ def sync_now(request):
 
     try:
         results = sync_all(max_blocks=MAX_BLOCKS_PER_SYNC)
+        # Also sweep the recent EVM-lane window (<= the same bounded span)
+        # so EVM-lane settlements — e.g. the demo's payable-quote lane —
+        # project without waiting for the next seed. Cursors sit near the
+        # tip on a seeded instance, so this is a small range, never history.
+        try:
+            backfill = sync_evm_backfill(max_blocks=MAX_BLOCKS_PER_SYNC, max_rounds=1)
+            results = {**results, **backfill}
+        except Exception:  # pragma: no cover - native result already stands
+            logger.exception("light EVM window sync failed")
     except Exception as exc:  # pragma: no cover
         logger.exception("indexer sync failed")
         return JsonResponse({"error": str(exc)}, status=502)
