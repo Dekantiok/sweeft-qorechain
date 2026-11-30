@@ -62,6 +62,12 @@ contract SweeftVaultDepositTests is Test {
         vault.bindDeposit();
     }
 
+    function test_setDepositFactory_onlyDeployer() public {
+        vm.prank(stranger);
+        vm.expectRevert(SweeftVault.NotDeployer.selector);
+        vault.setDepositFactory(address(0x1234));
+    }
+
     function test_bindDeposit_credits_buyer() public {
         address dv = factory.vaultFor(buyer);
         vm.deal(dv, AMOUNT);

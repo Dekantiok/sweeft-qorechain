@@ -73,6 +73,7 @@ contract SweeftMarketplace {
     error QuoteReplayed();
     error SellerKeyNotRegistered();
     error SellerKeyNotProven();
+    error NotDeployer();
 
     // ------------------------------------------------------------------
     // Storage
@@ -101,13 +102,22 @@ contract SweeftMarketplace {
     ///         so a captured quote signature can never be replayed.
     mapping(uint256 => mapping(address => uint256)) public quoteNonce;
 
+    /// @notice Account that deployed this marketplace (one-shot wiring only).
+    address public immutable deployer;
+
     constructor(address vaultAddress) {
         if (vaultAddress == address(0)) revert InvalidMetadata();
         vault = SweeftVault(payable(vaultAddress));
+        deployer = msg.sender;
     }
 
-    /// @notice Wire the v11 deposit vault factory once (one-shot).
-    function setDepositFactory(address factory) external {
+    modifier onlyDeployer() {
+        if (msg.sender != deployer) revert NotDeployer();
+        _;
+    }
+
+    /// @notice Wire the v11 deposit vault factory once (one-shot; deployer).
+    function setDepositFactory(address factory) external onlyDeployer {
         if (factory == address(0) || depositFactory != address(0)) revert InvalidMetadata();
         depositFactory = factory;
         emit DepositFactoryWired(factory);

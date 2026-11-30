@@ -63,6 +63,12 @@ contract SweeftMarketplaceDepositTests is Test {
         assertEq(market.depositCredits(buyer), amount);
     }
 
+    function test_setDepositFactory_onlyDeployer() public {
+        vm.prank(stranger);
+        vm.expectRevert(SweeftMarketplace.NotDeployer.selector);
+        market.setDepositFactory(address(0x1234));
+    }
+
     function test_bindDeposit_credits_buyer() public {
         address dv = factory.vaultFor(buyer);
         vm.deal(dv, 2 ether);

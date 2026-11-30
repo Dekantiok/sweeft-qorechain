@@ -249,7 +249,7 @@ contract SweeftVault {
     receive() external payable {}
 
     /// @notice Wire the v11 deposit vault factory once (one-shot; deployer).
-    function setDepositFactory(address factory) external {
+    function setDepositFactory(address factory) external onlyDeployer {
         if (factory == address(0) || depositFactory != address(0)) revert AlreadyWired();
         depositFactory = factory;
         emit DepositFactoryWired(factory);

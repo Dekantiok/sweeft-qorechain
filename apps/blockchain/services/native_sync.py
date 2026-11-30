@@ -887,15 +887,23 @@ def _block_tx_hashes(rest, height: int) -> list[str]:
 
 
 def _crossvm_messages(tx: dict) -> list[dict]:
-    """MsgCrossVMCall messages in a committed tx that target indexed contracts."""
+    """MsgCrossVMCall messages in a committed tx that target indexed contracts.
+
+    Each returned message keeps ``crossvm_index``: its position among *all*
+    MsgCrossVMCall messages, including calls to unindexed contracts. Responses
+    are returned one per CrossVM call in message order, so this index is what
+    lets ``_events_for_tx`` pair a filtered message with its own response.
+    """
     targets = {contract_address(name).lower(): name for name in NATIVE_CONTRACTS if contract_address(name)}
     out = []
+    crossvm_index = 0
     for msg in (tx.get("body") or {}).get("messages") or []:
         if msg.get("@type") != CROSSVM_MSG_TYPE:
             continue
         name = targets.get(str(msg.get("target_contract", "")).lower())
         if name:
-            out.append({**msg, "contract_name": name})
+            out.append({**msg, "contract_name": name, "crossvm_index": crossvm_index})
+        crossvm_index += 1
     return out
 
 
@@ -911,7 +919,17 @@ def _events_for_tx(rest, tx_hash: str, height: int, selectors: dict) -> list[Nat
     results = decode_cross_vm_responses(response)
     events: list[NativeEvent] = []
     log_index = 0
-    for msg, result in zip(messages, results):
+    for msg in messages:
+        response_index = msg["crossvm_index"]
+        if response_index >= len(results):
+            logger.warning(
+                "native tx %s: no cross-VM response for message %s (got %s responses)",
+                tx_hash,
+                response_index,
+                len(results),
+            )
+            continue
+        result = results[response_index]
         if not result.executed:
             continue
         contract_name = msg["contract_name"]
