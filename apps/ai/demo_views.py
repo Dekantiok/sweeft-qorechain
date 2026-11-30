@@ -534,33 +534,33 @@ def demo_run(request):
             status=503,
         )
 
+    from apps.marketplace.models import Listing
+
     try:
         _, _, marketplace_address = _marketplace()
         listing = _pick_demo_listing(seller_unified)
-        if listing is None:
+        # The DB projection lags EVM-lane changes (already-sold listings keep
+        # a stale ACTIVE row). Walk candidates cheapest-first, verifying
+        # on-chain status per pick: stale-sold rows are corrected locally and
+        # skipped; a genuinely active listing is used.
+        _STATUS_DB = {2: Listing.Status.SOLD, 3: Listing.Status.CANCELLED}
+        w3, market, _ = _marketplace()
+        tries = 0
+        while listing is not None and tries < 20:
+            tries += 1
+            on_chain = market.functions.getListing(listing.on_chain_id).call()
+            on_chain_status = int(on_chain[3])  # 1 = Active, 2 = Sold, 3 = Cancelled
+            if on_chain_status == 1:
+                break
+            if on_chain_status in _STATUS_DB:
+                listing.status = _STATUS_DB[on_chain_status]
+                listing.save(update_fields=["status"])
+            listing = _pick_demo_listing(seller_unified)
+        if listing is None or tries >= 20:
             listing, _create_tx = _create_fresh_demo_listing(
                 seller_unified, marketplace_address
             )
         mandate = _ensure_demo_mandate(listing)
-
-        # Guard: DB row must be ACTIVE *and* on-chain ACTIVE, otherwise the
-        # quote would be built against stale state and the settlement would
-        # revert. The on-chain check is read-only; failures surface honestly.
-        w3, market, _ = _marketplace()
-        on_chain = market.functions.getListing(listing.on_chain_id).call()
-        on_chain_status = int(on_chain[3])  # 1 = Active
-        if on_chain_status != 1:
-            return JsonResponse(
-                {
-                    "ok": False,
-                    "error": (
-                        f"listing {listing.on_chain_id} is not ACTIVE on chain "
-                        f"(status {on_chain_status})"
-                    ),
-                    "note": DEMO_NOTE,
-                },
-                status=409,
-            )
 
         tx_hash, desk_price_qor = _run_demo_settlement(
             listing, mandate, seller_unified, buyer_unified
