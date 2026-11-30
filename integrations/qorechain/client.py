@@ -32,7 +32,19 @@ class QoreChainNetwork:
     pqc_key_status_address: str
 
     def explorer_tx(self, tx_hash: str) -> str:
-        return f"{self.explorer_url}/tx/{tx_hash}"
+        """Explorer URL for a transaction, if the explorer indexes its lane.
+
+        The QoreChain explorer's ``/tx/`` pipeline only indexes the Cosmos
+        lane: EVM hashes fail there (``0x`` prefix is invalid hex to the
+        Cosmos index; bare EVM hashes return ``tx not found``). For EVM
+        (``0x``-prefixed) transactions, route judges to our own
+        ``/proof/tx/<hash>/`` page instead — it decodes the EVM receipt
+        directly. Bare (Cosmos) hashes keep the explorer deep link.
+        """
+        h = (tx_hash or "").strip()
+        if h.startswith("0x") or h.startswith("0X"):
+            return self.explorer_url
+        return f"{self.explorer_url}/tx/{h}"
 
     def explorer_address(self, address: str) -> str:
         return f"{self.explorer_url}/account/{address}"

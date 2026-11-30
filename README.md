@@ -120,7 +120,7 @@ Components by leg: **venue** (Sweeft Market, Sweeft AI), **payment** (Sweeft Vau
 
 ## Deployment: v10 (live) — contracts and role addresses
 
-**Network:** QoreChain Diana (Cosmos chain `qorechain-diana`, EVM chain ID `9800`). **Explorer:** https://explore.qore.network (pick **Testnet** in the header).
+**Network:** QoreChain Diana (Cosmos chain `qorechain-diana`, EVM chain ID `9800`). **Explorer:** https://explore.qore.network (pick **Testnet** in the header). Note: the explorer only indexes the **Cosmos lane** (`/tx/<hash>` fails for `0x…` EVM hashes with `encoding/hex: invalid byte 'x'`). For EVM transactions, verify via `/proof/tx/<hash>/` or `/verify/?tx=<hash>` on this instance (both decode the EVM receipt), or any EVM JSON-RPC `eth_getTransactionReceipt` call.
 
 | Role | Address | Notes |
 |---|---|---|

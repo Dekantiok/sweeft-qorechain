@@ -237,7 +237,7 @@
                     throw new Error((data && data.error) || ("demo failed (" + resp.status + ")"));
                 }
                 var tx = data.tx_hash || "";
-                var link = data.explorer_url || ("https://explore.qore.network/tx/" + tx);
+                var link = data.proof_url || ("/proof/tx/" + tx + "/");
                 demoStatus.textContent = "";
                 var span = document.createElement("span");
                 span.textContent = "Settled listing #" + data.listing_id + " at " + data.desk_quote_price_qor + " QOR, tx ";

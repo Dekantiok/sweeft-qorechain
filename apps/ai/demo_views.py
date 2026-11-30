@@ -585,8 +585,10 @@ def demo_run(request):
         from integrations.qorechain.client import get_network
 
         explorer_url = get_network().explorer_tx(tx_hash)
+        proof_url = f"/proof/tx/{tx_hash}/"
     except Exception:  # pragma: no cover
-        explorer_url = f"https://explore.qore.network/tx/{tx_hash}"
+        explorer_url = "https://explore.qore.network"
+        proof_url = f"/proof/tx/{tx_hash}/"
 
     return JsonResponse(
         {
@@ -595,6 +597,10 @@ def demo_run(request):
             "desk_quote_price_qor": desk_price_qor,
             "decided": "accepted",
             "tx_hash": tx_hash,
+            # The QoreChain explorer only indexes the Cosmos lane, so its
+            # /tx/ deep link cannot resolve our EVM settlements. /proof/tx/
+            # decodes the EVM receipt directly — that is the primary proof.
+            "proof_url": proof_url,
             "explorer_url": explorer_url,
             "note": DEMO_NOTE,
             "custody": DEMO_CUSTODY_NOTE,

@@ -34,7 +34,7 @@
                     <td class="px-5 py-4"><span class="badge badge-refunded">{{ attack.response }}</span></td>
                     <td class="px-5 py-4">
                         {% if attack.tx %}
-                        <a class="hash text-ink underline underline-offset-4 hover:decoration-white" href="{{ network.explorer_url }}/tx/{{ attack.tx }}" target="_blank" rel="noopener">{{ attack.tx|truncatechars:26 }}</a>
+                        <a class="hash text-ink underline underline-offset-4 hover:decoration-white" href="/proof/tx/{{ attack.tx }}/">{{ attack.tx|truncatechars:26 }}</a>
                         {% else %}
                         <span class="text-muted">recorded in the keeper log</span>
                         {% endif %}
