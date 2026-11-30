@@ -420,6 +420,7 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         disconnect,
         sendNativeBySpec,
         sendNativeBankSend,
+        depositAndAct,
         requireNativeSigner,
         copyAddress,
         shortAddress,
