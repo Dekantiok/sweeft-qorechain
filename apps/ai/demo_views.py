@@ -557,9 +557,26 @@ def demo_run(request):
                 listing.save(update_fields=["status"])
             listing = _pick_demo_listing(seller_unified)
         if listing is None or tries >= 20:
-            listing, _create_tx = _create_fresh_demo_listing(
-                seller_unified, marketplace_address
-            )
+            # No usable seeded listing. Creating one needs the native lane
+            # (MsgCrossVMCall), which is unreachable from sandboxes whose
+            # egress blocks the Cosmos REST host — surface that honestly
+            # instead of a raw DNS error.
+            try:
+                listing, _create_tx = _create_fresh_demo_listing(
+                    seller_unified, marketplace_address
+                )
+            except Exception as exc:  # noqa: BLE001 — native lane down
+                text = str(exc)
+                if any(m in text for m in ("Name or service not known", "Errno -2", "gaierror", "ConnectError", "Failed to connect")):
+                    return JsonResponse(
+                        {
+                            "ok": False,
+                            "error": "catalog still seeding and the native lane is unreachable from this host — refresh the page in a few minutes and try again",
+                            "note": DEMO_NOTE,
+                        },
+                        status=503,
+                    )
+                raise
         mandate = _ensure_demo_mandate(listing)
 
         tx_hash, desk_price_qor = _run_demo_settlement(
