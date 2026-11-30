@@ -92,13 +92,18 @@ def tx_proof(request, tx_hash: str):
     tier_info = _tier_for(cosmos) if cosmos else None
 
     # Link to a Sweeft escrow if this tx is in our projection.
+    # (OR filters, not .union(): SQLite rejects ORDER BY inside compound
+    # subqueries, which is how the Postgres-tested union exploded in prod.)
+    from django.db.models import Q
+
     escrow = (
         Escrow.objects.filter(
-            create_tx__iexact=tx_hash
+            Q(create_tx__iexact=tx_hash)
+            | Q(fund_tx__iexact=tx_hash)
+            | Q(release_tx__iexact=tx_hash)
+            | Q(refund_tx__iexact=tx_hash)
         )
-        .union(Escrow.objects.filter(fund_tx__iexact=tx_hash))
-        .union(Escrow.objects.filter(release_tx__iexact=tx_hash))
-        .union(Escrow.objects.filter(refund_tx__iexact=tx_hash))
+        .select_related("order", "order__listing", "buyer", "seller")
         .first()
     )
 
