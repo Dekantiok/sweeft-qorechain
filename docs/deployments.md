@@ -4,24 +4,36 @@
 **Deployer:** `qor1etuzhk8tmpmrfmakzzhx8fau788r4jrapjkzlp` / `0xcaF82Bd8EBd87634eFb610aE63a7bCf1CE3ac87D`
 **Explorer:** https://explore.qore.network
 
-## v11 — split-fund native lane (staging; written, parallel to v10)
+## v11 — split-fund native lane (staging; deployed 30 Nov 2026)
 
 Contracts at `contracts/src/SweeftDepositVault.sol` + deposit-credit twins
 on Board/Marketplace/Vault/DAO2 (`bindDeposit` → `stakeFromDeposit` /
-`purchaseFromDeposit` / `fundFromDeposit` / `proposeFromDeposit` +
-`castVoteFromDeposit`). Per-user deposit vaults: a personal vault instance
-receives the native bank transfer; only the vault's owner (or its trusted
-master contract) can pull, so a front-runner cannot claim another user's
-native deposit. The v10 payable paths remain intact as a fallback.
+`purchaseFromDeposit` / `purchaseWithQuoteFromDeposit` / `fundFromDeposit` /
+`proposeFromDeposit` + `castVoteFromDeposit`). Per-user deposit vaults:
+a personal vault instance receives the native bank transfer; only the
+vault's owner (or its trusted master contract) can pull, so a front-runner
+cannot claim another user's native deposit. The v10 payable paths remain
+intact as a fallback (225 Foundry tests green).
 
-- Deploy script: `contracts/script/DeployV11.s.sol` (mirrors DeployStack,
-  wires one factory per master contract; deploy-time verifier registration
-  + DAO handover remain manual, as in v10).
-- Deploy on Anvil validated 30 Nov 2026 (full wiring incl. one-shot
-  `setDepositFactory` on all three masters, no reverts).
-- **Not deployed** on Diana: needs deployer go + a funded resolver wallet
-  for the live native E2E (idx12 top-up ≈ 25 QOR via faucet); audit Stage 9
-  follows after deployment.
+| Contract (v11 staging) | Address |
+|---|---|
+| **SweeftOracleRegistry (v11 staging)** | `0x126dF3BB0bC256A0Fc5B9dD9c5b77d0152E16760` |
+| **SweeftVault (v11 staging)** | `0xE0Cf8Ec42Fa21d69487DB41447cd7812660cb48c` |
+| **SweeftMarketplace (v11 staging)** | `0xcCc3AE105000A47Ba5fdf874b7F4aAf99DB8eE49` |
+| **SweeftDisputeBoard (v11 staging)** | `0x9Ccc3218df9cbe24063F30e4f46Ec9778BB47772` |
+| DepositVaultFactory (**vault**) | `0xAC76D0d922b12338187f0EaC456d20017fe0037d` |
+| DepositVaultFactory (**board**) | `0x01C100887585E519552eeC405952D1fc8a656336` |
+| DepositVaultFactory (**marketplace**) | `0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c` |
+
+Deployed (ONCHAIN EXECUTION COMPLETE & SUCCESSFUL) with one-shot wiring
+verified read-back on-chain 30 Nov 2026 (all three masters' `depositFactory`
+returns the expected factory). On-chain verifier
+`0x9E9745aABd5706291C0D4CA2FD2022B832a875c8` registered (tx
+`413aff199e04c04284b34f379a4506a62e7b2ab5404125b98d9748eae9727987`),
+threshold 1. DAO2 v11 + ownership handover into DAO were **not** run for
+this staging deploy (stack stays deployer-owned). Live native E2E (stake
+from deposits) waits on the resolver wallet top-up (minStake default 20 ether;
+`tools/stake_via_relayer.py` is gas-ready); audit Stage 9 follows after that.
 
 ## v10 — seller-agent quotes (live; deployed 28 November 2026)
 
