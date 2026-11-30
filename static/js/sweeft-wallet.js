@@ -316,6 +316,95 @@ async function sendNativeBySpec(to, fn, args, opts = {}) {
         return result;
     }
 
+async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
+        const native = requireNativeSigner();
+        const prepared = await jsonPost("/api/wallet/native/prepare/", {
+            kind: "bank_send",
+            to_qor: toQor,
+            amount_uqor: String(amountUqor),
+            memo: opts.memo || "",
+        });
+        if (prepared.error) throw new Error(prepared.error);
+        let result;
+        try {
+            result = await native.signAndBroadcast({
+                chainId: prepared.chain_id,
+                messages: prepared.messages,
+                memo: prepared.memo || "",
+                gasLimit: prepared.gasLimit,
+            });
+        } catch (err) {
+            throw new Error(`QoreX signAndBroadcast: ${(err && err.message) || err}`);
+        }
+        if (typeof result === "string") return result;
+        if (result && typeof result === "object") {
+            const txHash = result.txHash || result.txhash || result.hash || result.tx_hash;
+            if (txHash) return txHash;
+            if (result.result && typeof result.result === "string") return result.result;
+        }
+        return result;
+    }
+
+    // Deposit flow (v11 split-fund): the native bank lane *does* move funds,
+    // so personal vault top-ups and bindings run entirely through the wallet
+    // — no payable CrossVM involved at any step.
+    //
+    // Step 1: self-call factory.vaultFor(self) creates + returns the personal vault.
+    // Step 2: send funds to the vault's native identity (bank MsgSend).
+    // Step 3: bindDeposit() pulls the vault balance into the master ledger.
+    // Step 4: act(...) spends the bound credits (stakeFromDeposit & friends).
+    async function depositAndAct(factoryAddr, masterAddr, actFn, actArgs, opts = {}) {
+        const native = requireNativeSigner();
+        const me = window.SWEEFT_WALLET_ADDRESS || "";
+        if (!me) throw new Error("Wallet not connected for the deposit flow.");
+        const capped = String(opts.amountUqor || "");
+        if (!/^\d+$/.test(capped) || Number(capped) <= 0) throw new Error("Amount must be a positive uqor integer.");
+        void native;
+
+        async function readVault() {
+            const qs = new URLSearchParams({ factory: factoryAddr, master: masterAddr });
+            const r = await fetch("/api/wallet/deposit-vault/?" + qs.toString());
+            const d = await r.json();
+            if (d.error) throw new Error(d.error);
+            return d.vault;
+        }
+
+        // Step 1: ensure the personal vault exists (create once, then resolve).
+        let vaultAddr = await readVault();
+        if (!vaultAddr || /^0x0{40}$/.test(vaultAddr)) {
+            await sendNativeBySpec(
+                factoryAddr, "vaultFor", [me],
+                { contract: opts.contract || "SweeftDepositVaultFactory", memo: "vaultFor" },
+            );
+            await new Promise((r) => setTimeout(r, 3000));
+            vaultAddr = await readVault();
+        }
+        if (!vaultAddr || /^0x0{40}$/.test(vaultAddr)) {
+            throw new Error("Deposit vault creation not yet visible — try again in a few seconds.");
+        }
+
+        // Step 2: fund the personal vault (native bank lane).
+        let bankTx = "";
+        {
+            const vaultQor = addressToQor(vaultAddr);
+            if (!vaultQor) throw new Error("Deposit vault has no native identity.");
+            bankTx = await sendNativeBankSend(vaultQor, capped, { memo: "deposit " + actFn });
+        }
+
+        // Step 3: bind into the master ledger.
+        const bindTx = await sendNativeBySpec(
+            masterAddr, "bindDeposit", [],
+            { contract: opts.contract || "SweeftDisputeBoard", memo: "bindDeposit" },
+        );
+
+        // Step 4: the spend itself.
+        const spendTx = await sendNativeBySpec(
+            masterAddr, actFn, actArgs || [],
+            { contract: opts.contract || "SweeftDisputeBoard", memo: actFn },
+        );
+        return { bankTx, bindTx, spendTx, vaultAddr };
+    }
+
     async function copyAddress() {
         try {
             await navigator.clipboard.writeText(window.SWEEFT_WALLET_QOR || window.SWEEFT_WALLET_ADDRESS || "");
@@ -330,6 +419,7 @@ async function sendNativeBySpec(to, fn, args, opts = {}) {
         connectQorex,
         disconnect,
         sendNativeBySpec,
+        sendNativeBankSend,
         requireNativeSigner,
         copyAddress,
         shortAddress,

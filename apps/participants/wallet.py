@@ -442,6 +442,16 @@ def _fetch_account_info(address: str) -> dict | None:
     return _account_info(address)
 
 
+def _probe_gas_limit_for_bank_send(from_qor: str, amount_uqor: str) -> int:
+    """Gas limit for a plain native MsgSend.
+
+    The server does not simulate (that would need REST); the wallet may
+    locally simulate at signing time. The figure only needs to be generous
+    enough for a small bank transfer, mirroring the existing fallback.
+    """
+    return 200_000
+
+
 def _funds_from_payload(value_qor) -> tuple[list[dict[str, str]], str | None]:
     """Convert a ``value_qor`` payload field into MsgCrossVMCall ``funds``.
 
@@ -583,6 +593,36 @@ def _probe_gas_limit(*, to_evm: str, calldata: bytes, funds: list[dict[str, str]
     return int(fee["gas"])
 
 
+@require_GET
+def deposit_vault_address(request):
+    """Read the connected wallet's personal deposit vault for one master.
+
+    GET params: ``factory`` (SweeftDepositVaultFactory address),
+    ``master`` (Vault/Board/... address the factory is bound to).
+    Returns ``{"vault": "0x…"}`` — 0x0 when the wallet hasn't created its
+    vault yet (the browser then calls ``factory.vaultFor(self)`` once).
+    """
+    from django.http import JsonResponse
+
+    wallet = current_wallet(request)
+    if not wallet or not wallet.get("evm"):
+        return JsonResponse({"error": "wallet not connected"}, status=401)
+    factory_addr = (request.GET.get("factory") or "").strip()
+    if not factory_addr or len(factory_addr) != 42:
+        return JsonResponse({"error": "factory must be a 0x address"}, status=400)
+    try:
+        from integrations.qorechain.client import get_evm_client
+        from integrations.qorechain.contracts import artifact_path
+        from integrations.qorechain.contracts_base import load_abi, make_contract
+
+        w3 = get_evm_client()
+        factory = make_contract(w3, w3.to_checksum_address(factory_addr), load_abi(artifact_path("SweeftDepositVaultFactory")))
+        addr = factory.functions.vaultOf(w3.to_checksum_address(wallet["evm"])).call()
+        return JsonResponse({"vault": addr})
+    except Exception as exc:  # noqa: BLE001 — surfacing honest chain errors
+        return JsonResponse({"error": f"vault lookup failed: {exc}"}, status=502)
+
+
 @require_POST
 def native_prepare(request):
     """Prepare a native-lane ``MsgCrossVMCall`` for the connected wallet.
@@ -610,6 +650,57 @@ def native_prepare(request):
     contract_name = (payload.get("contract_name") or "").strip()
     args = payload.get("args", [])
     memo = payload.get("memo", "") or ""
+    kind = str(payload.get("kind") or "").strip()
+
+    # Bank-send variant: prepare a plain native transfer instead of a
+    # cross-VM call. This is the user-funded deposit leg of the v11 split
+    # flow (their funds land in a personal deposit vault over the native
+    # bank lane, which *does* support funds, unlike CrossVM).
+    if kind == "bank_send":
+        to_qor = (payload.get("to_qor") or payload.get("to_evm") or "").strip()
+        if to_qor and not to_qor.startswith("qor1"):
+            try:
+                from qorsdk.address import hex_to_bech32
+
+                to_qor = hex_to_bech32(to_qor)
+            except Exception:
+                pass
+        amount_uqor = str((payload.get("amount_uqor") or "")).strip()
+        if not to_qor.startswith("qor1") or not amount_uqor.isdigit() or int(amount_uqor) <= 0:
+            return JsonResponse(
+                {"error": "bank_send needs a qor1 to_qor and positive integer amount_uqor"},
+                status=400,
+            )
+        from qorsdk import messages as qormsg
+
+        qor_sender = wallet["qor"]
+        send_msg = qormsg.bank.send(
+            from_address=qor_sender,
+            to_address=to_qor,
+            amount=[{"denom": "uqor", "amount": amount_uqor}],
+        )
+        value_b64 = base64.b64encode(send_msg.value.SerializeToString()).decode()
+        try:
+            gas_limit = _probe_gas_limit_for_bank_send(qor_sender, amount_uqor)
+            gas_estimated = True
+        except Exception:
+            logger.exception("native prepare: bank-send gas estimate failed, using fallback")
+            gas_limit = _FALLBACK_GAS_LIMIT
+            gas_estimated = False
+
+        return JsonResponse(
+            {
+                "chain_id": get_network().chain_id,
+                "messages": [{"typeUrl": send_msg.type_url, "value": value_b64}],
+                "memo": memo,
+                "gasLimit": gas_limit,
+                "gas_estimated": gas_estimated,
+                "kind": "bank_send",
+                "sender": qor_sender,
+                "to": to_qor,
+                "amount_uqor": amount_uqor,
+            }
+        )
 
     if not to_evm or not fn_name or not contract_name:
         return JsonResponse({"error": "to_evm, fn_name and contract_name are required"}, status=400)

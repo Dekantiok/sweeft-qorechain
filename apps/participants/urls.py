@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/wallet/logout/", wallet.logout, name="wallet_logout"),
     path("api/wallet/convert/", wallet.address_convert, name="wallet_convert"),
     path("api/wallet/native/prepare/", wallet.native_prepare, name="wallet_native_prepare"),
+    path("api/wallet/deposit-vault/", wallet.deposit_vault_address, name="wallet_deposit_vault"),
     path("api/wallet/mobile/start/", wallet.mobile_start, name="mobile_start"),
     path("api/wallet/mobile/challenge/<str:code>/", wallet.mobile_challenge, name="mobile_challenge"),
     path("api/wallet/mobile/<str:code>/status/", wallet.mobile_status, name="mobile_status"),

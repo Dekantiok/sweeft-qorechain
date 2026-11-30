@@ -106,9 +106,12 @@ document.getElementById("sales-rep-form")?.addEventListener("submit", async (e) 
         statusEl.textContent = "Failed: " + (err.message || err);
     }
 });
-// Buy flow: native-lane purchase — server-prepared MsgCrossVMCall signed by
-// QoreX (signAndBroadcast). The Cosmos lane invokes the same contracts.
-// purchase(uint256,uint64,uint256,bytes32) payable: maxPrice + metadata hash pin the terms.
+// Marketplace factory (v11 split-fund) — set from server env at render.
+const MARKET_FACTORY = "{{ marketplace_factory_address }}";
+// Buy flow: v11 split-fund — wallet funds a personal vault over the native
+// bank lane, binds it to the marketplace, then spends the credit. The old
+// single payable call is rejected by the chain ("the evm lane cannot
+// transfer funds"), so this flow is the live one.
 const buyButton = document.getElementById("buy-button");
 const LISTING_ID = {{ listing.on_chain_id }};
 const PRICE_UQOR = BigInt("{{ listing.price_uqor }}");
@@ -123,26 +126,27 @@ buyButton?.addEventListener("click", async () => {
         if (!/^0x[0-9a-fA-F]{64}$/.test(METADATA_HASH)) {
             throw new Error("This listing has no on-chain metadata hash to pin — it cannot be bought.");
         }
-        buyButton.textContent = "Confirm in your wallet…";
-        const txHash = await window.SweeftWallet.sendNativeBySpec(
-            MARKETPLACE, "purchase",
+        const uqorWei = PRICE_UQOR * 1000000000000n;
+        buyButton.textContent = "Funding your deposit vault…";
+        const funding = await window.SweeftWallet.depositAndAct(
+            MARKET_FACTORY, MARKETPLACE, "purchaseFromDeposit",
             [LISTING_ID, deadline, PRICE_WEI.toString(), METADATA_HASH],
-            { contract: "SweeftMarketplace", valueQor: PRICE_QOR, memo: "purchase #" + LISTING_ID }
+            { contract: "SweeftMarketplace", amountUqor: (uqorWei / 1000000000000n).toString() },
         );
         buyButton.textContent = "Purchased: syncing…";
         setTimeout(async () => {
             await fetch("/api/indexer/sync/", { method: "POST" });
             location.href = "/dashboard/";
         }, 4000);
-        console.log("purchase tx:", txHash);
+        console.log("purchase tx:", funding.spendTx);
     } catch (err) {
         buyButton.textContent = "Buy with escrow";
         alert(
             "Purchase failed: " + (err.message || err) +
             "\n\nChecklist:\n" +
             "• Wallet connected to QoreChain Diana (the nav shows your address)\n" +
-            "• QoreX extension installed (native signAndBroadcast is now the only signer)\n" +
-            "• The account holds QOR from https://dashboard.qorechain.io/faucet"
+            "• The account holds QOR from https://dashboard.qorechain.io/faucet\n" +
+            "• A few wallet signatures complete (create vault, fund, bind, buy)"
         );
     }
 });

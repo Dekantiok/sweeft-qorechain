@@ -69,6 +69,7 @@ def dispute_list(request):
             "disputes": disputes,
             "board_state": board_state,
             "board_address": os.getenv("SWEEFT_DISPUTE_BOARD_ADDRESS", ""),
+            "board_factory_address": os.getenv("SWEEFT_BOARD_DEPOSIT_FACTORY_ADDRESS", ""),
             "my_stake": my_stake,
             "now_ts": int(time.time()),
             "wallet_attached": bool(wallet),

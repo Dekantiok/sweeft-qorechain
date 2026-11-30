@@ -219,6 +219,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const BOARD = "{{ board_address }}"; // native lane: server ABI-encodes the board calls
+const BOARD_FACTORY = "{{ board_factory_address }}"; // v11 deposit vault factory
 const STAKE_WEI = BigInt("{{ board_state.min_stake_wei|default:0 }}");
 
 /** Exact wei (BigInt) → QOR decimal string for valueQor. Native funds are
@@ -255,9 +256,16 @@ async function nativeTx(fn, args, valueQor) {
 
 document.getElementById("stake-button")?.addEventListener("click", async () => {
     try {
-        const hash = await nativeTx("stake", [], weiToQor(STAKE_WEI));
+        // v11 split-funding: wallet funds a personal deposit vault over the
+        // native bank lane (payable CrossVM is rejected by the chain), then
+        // binds + stakes. Old payable stake path kept as fallback below.
+        const uqor = (STAKE_WEI + 1000000000000n - 1n) / 1000000000000n;
+        const result = await window.SweeftWallet.depositAndAct(
+            BOARD_FACTORY, BOARD, "stakeFromDeposit", [STAKE_WEI.toString()],
+            { contract: "SweeftDisputeBoard", amountUqor: uqor.toString() },
+        );
         document.getElementById("my-stake").textContent = "pending…";
-        console.log("stake tx", hash);
+        console.log("stake tx", result.spendTx);
         setTimeout(() => location.reload(), 5000);
     } catch (err) { alert("Stake failed: " + (err.message || err)); }
 });
