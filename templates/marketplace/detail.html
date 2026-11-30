@@ -39,6 +39,7 @@
             <button id="buy-button" class="mt-4 w-full rounded-lg bg-white text-black shadow-none px-4 py-3 font-semibold text-ink hover:bg-neutral-300 transition-colors">
                 Buy with escrow
             </button>
+            <p id="buy-status" class="mt-2 break-all text-[12px] text-muted" role="status" aria-live="polite"></p>
             <p class="mt-3 text-[11px] leading-relaxed text-muted">
                 Payment is held by <span class="hash">SweeftVault</span> on QoreChain.
                 The seller is paid only after you sign the release with your
@@ -141,13 +142,11 @@ buyButton?.addEventListener("click", async () => {
         console.log("purchase tx:", funding.spendTx);
     } catch (err) {
         buyButton.textContent = "Buy with escrow";
-        alert(
-            "Purchase failed: " + (err.message || err) +
-            "\n\nChecklist:\n" +
-            "• Wallet connected to QoreChain Diana (the nav shows your address)\n" +
-            "• The account holds QOR from https://dashboard.qorechain.io/faucet\n" +
-            "• A few wallet signatures complete (create vault, fund, bind, buy)"
-        );
+        var msg = "Purchase failed (copyable): " + (err && (err.stack || err.message || err)) +
+            " — Checklist: wallet on Diana; QOR for gas + price in wallet (dashboard.qorechain.io/faucet); approve each wallet popup (vault, fund, bind, buy).";
+        var st = document.getElementById("buy-status");
+        if (st) st.textContent = msg;
+        try { console.error("[buy] " + msg); } catch (e2) {}
     }
 });
 </script>

@@ -69,6 +69,7 @@
             <button id="stake-button" class="rounded bg-white text-black shadow-none px-3 py-1 text-xs font-semibold hover:bg-neutral-300 transition-colors">
                 Stake {{ board_state.min_stake_qor|default:20|floatformat:0 }} QOR
             </button>
+            <p id="stake-status" class="mt-2 w-full break-all text-[12px] text-muted" role="status" aria-live="polite"></p>
         </div>
         {% endif %}
     </div>
@@ -254,6 +255,12 @@ async function nativeTx(fn, args, valueQor) {
     return window.SweeftWallet.sendNativeBySpec(BOARD, fn, args, opts);
 }
 
+function stakeStatus(msg, isErr) {
+    var el = document.getElementById("stake-status");
+    if (el) { el.textContent = msg; el.style.color = isErr ? "#ff8a8a" : ""; }
+    if (isErr) { try { console.error("[stake] " + msg); } catch (e) {} }
+}
+
 document.getElementById("stake-button")?.addEventListener("click", async function () {
     const stakeBtn = document.getElementById("stake-button");
     try {
@@ -269,28 +276,29 @@ document.getElementById("stake-button")?.addEventListener("click", async functio
         );
         stakeBtn.textContent = "Staked — syncing…";
         console.log("stake tx", result.spendTx);
+        stakeStatus("Staked: " + result.spendTx, false);
         setTimeout(() => location.reload(), 5000);
     } catch (err) {
         stakeBtn.disabled = false;
         stakeBtn.textContent = "Stake";
-        alert("Stake failed: " + (err.message || err));
+        stakeStatus("Stake failed: " + (err && (err.stack || err.message || err)), true);
     }
 });
 
 document.getElementById("unstake-button")?.addEventListener("click", async () => {
     try {
         const hash = await nativeTx("requestUnstake", []);
-        alert("Unstake requested. After the 1-hour cooldown the Withdraw button pays the full stake to your wallet.\n" + hash);
+        stakeStatus("Unstake requested: " + hash + ". After the 1-hour cooldown the Withdraw button pays the full stake to your wallet.", false);
         setTimeout(() => location.reload(), 5000);
-    } catch (err) { alert("Request failed: " + (err.message || err)); }
+    } catch (err) { stakeStatus("Request failed: " + (err && (err.stack || err.message || err)), true); }
 });
 
 document.getElementById("withdraw-stake-button")?.addEventListener("click", async () => {
     try {
         const hash = await nativeTx("withdrawStake", []);
-        alert("Stake withdrawn.\n" + hash);
+        stakeStatus("Stake withdrawn: " + hash, false);
         setTimeout(() => location.reload(), 5000);
-    } catch (err) { alert("Withdraw failed: " + (err.message || err)); }
+    } catch (err) { stakeStatus("Withdraw failed: " + (err && (err.stack || err.message || err)), true); }
 });
 
 document.querySelectorAll(".dispute-action").forEach((button) => {
@@ -307,10 +315,10 @@ document.querySelectorAll(".dispute-action").forEach((button) => {
             status.textContent = "Submitted: " + hash;
             setTimeout(() => location.reload(), 5000);
         } catch (err) {
-            status.textContent = "";
-            alert("Action failed: " + (err.message || err) +
-                  "\n\nIf refused, check the join/voting/appeal window, your panel membership, " +
-                  "your stake and the exact bond shown on the button.");
+            status.textContent = "Action failed (copyable): " + (err && (err.stack || err.message || err)) +
+                  " — If refused, check the join/voting/appeal window, your panel membership, " +
+                  "your stake and the exact bond shown on the button.";
+            try { console.error("[dispute-action] " + (err && (err.stack || err.message || err))); } catch (e2) {}
         }
     });
 });
