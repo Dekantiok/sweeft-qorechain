@@ -256,15 +256,28 @@ def _settle_via_evm(buyer_unified, marketplace_address, listing_id: int,
     w3 = lib.get_w3()
     market = lib.contract(w3, "SweeftMarketplace")
     # Demo tooling only: ensure the demo buyer's authorization window is live
-    # (browser users never use windows — native needs none).
-    lib.ensure_evm_window(
-        buyer_unified,
-        blocks=17280,
-        max_txs=500,
-        max_value=200_000_000,
-        min_txs=10,
-        min_value=quote_price_wei // 10**12 + 1,
-    )
+    # (browser users never use windows — native needs none). Best-effort when
+    # the native REST lane is unreachable (e.g. Render's sandbox cannot
+    # resolve the REST host while the EVM RPC resolves fine): the window state
+    # (opened with 17280 blocks of headroom) is long-lived on-chain, and the
+    # tx reverts honestly if it ever closes.
+    try:
+        lib.ensure_evm_window(
+            buyer_unified,
+            blocks=17280,
+            max_txs=500,
+            max_value=200_000_000,
+            min_txs=10,
+            min_value=quote_price_wei // 10**12 + 1,
+        )
+    except Exception as exc:  # noqa: BLE001 — REST down: rely on the long-lived window
+        import logging as _logging
+
+        _logging.getLogger(__name__).warning(
+            "demo-run: window ensure skipped (REST unreachable: %s); "
+            "sending on the standing window, chain will revert if closed",
+            exc,
+        )
     result = lib.send_evm_expect_success(
         w3,
         buyer_unified,
