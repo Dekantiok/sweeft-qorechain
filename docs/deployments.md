@@ -37,9 +37,12 @@ their marketplace vault → `bindDeposit` → `purchaseFromDeposit` (escrow #3,
 (`DELIVERED`, expiry pinned) → buyer `confirmReceipt` → ML-DSA-87 release
 → **Completed** (script: `tools/e2e_vertical_v11.py`). The dispute-board
 `bindDeposit` + `stakeFromDeposit(1 ether)` path also proven live on the
-same stack (staging minStake lowered to 1 ether for testnet trials). DAO2
-v11 + ownership handover into DAO were **not** run for this staging deploy
-(stack stays deployer-owned); audit Stage 9 follows deployments.
+same stack (staging minStake lowered to 1 ether for testnet trials).
+DAO2 (v11) deployed as `0xE1821AC3AdEf96eF75B7C9d047b8D641838981B4`
+(`DeployV11Dao.s.sol`, with its own factory
+`0x41b7dF45F44c1e56fa43FC6A1B34B471A1c67dBE` wired and read-back verified).
+Ownership handover into the DAO was **not** run for this staging deploy
+(stack stays deployer-owned); audit Stage 9 follows.
 
 ## v10 — seller-agent quotes (live; deployed 28 November 2026)
 
