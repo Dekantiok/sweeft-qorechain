@@ -21,6 +21,53 @@ MAX_BLOCKS_PER_SYNC = 2_000
 _RATE_LIMIT_SECONDS = 30
 
 
+# ---------------------------------------------------------------------------
+# Automatic view-time refresh (no button, no click required)
+# ---------------------------------------------------------------------------
+
+_AUTO_SYNC_COOLDOWN_SECONDS = 60
+_auto_sync_last_run = 0.0
+
+
+def _do_auto_sync() -> None:
+    """One bounded pass over both lanes (native then recent EVM window).
+
+    All failures are swallowed by design: the page must render even when
+    RPCs are down. Cursors sit near the tip on a seeded instance, so this
+    covers seconds of chain activity, never history.
+    """
+    try:
+        sync_all(max_blocks=MAX_BLOCKS_PER_SYNC)
+    except Exception:  # pragma: no cover - page renders stale on RPC failure
+        logger.exception("auto-sync native lane failed")
+    try:
+        sync_evm_backfill(max_blocks=MAX_BLOCKS_PER_SYNC, max_rounds=1)
+    except Exception:  # pragma: no cover
+        logger.exception("auto-sync EVM window failed")
+
+
+def maybe_auto_sync() -> None:
+    """Kick off a light background indexer refresh from a public page view.
+
+    Runs in a daemon thread so the response never waits for the chain.
+    The stats on *this* render show the state as of the previous pass;
+    the next load shows the just-indexed state.
+    """
+    import sys
+    import threading
+    import time
+
+    # Never spawn sync threads under the Django test runner — they would race
+    # TestCase's atomic fixtures on IndexerCursor rows.
+    if sys.argv and sys.argv[0].endswith(("tests", "tests.py", "test")) or any("test" in a for a in sys.argv[1:]):
+        return
+    global _auto_sync_last_run
+    if _auto_sync_last_run and (time.time() - _auto_sync_last_run) < _AUTO_SYNC_COOLDOWN_SECONDS:
+        return
+    _auto_sync_last_run = time.time()
+    threading.Thread(target=_do_auto_sync, daemon=True, name="sweeft-auto-sync").start()
+
+
 def _authorized(request) -> bool:
     import hmac
     import os

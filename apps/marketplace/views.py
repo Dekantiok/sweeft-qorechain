@@ -23,6 +23,10 @@ def home(request):
     """Landing page: live strip is indexed data only (chain reads are cached)."""
     from django.db.models import Sum
 
+    from apps.blockchain.views import maybe_auto_sync
+
+    maybe_auto_sync()
+
     from apps.escrow.models import Escrow
 
     recent = Listing.objects.filter(status=Listing.Status.ACTIVE).select_related("seller", "category")[:6]
@@ -45,6 +49,10 @@ def home(request):
 
 
 def listing_list(request):
+    from apps.blockchain.views import maybe_auto_sync
+
+    maybe_auto_sync()
+
     listings = Listing.objects.select_related("seller", "category")
 
     query = request.GET.get("q", "").strip()

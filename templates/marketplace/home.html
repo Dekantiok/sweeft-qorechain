@@ -21,7 +21,6 @@
                 <button id="hero-connect" class="btn press {% if wallet_attached %}hidden{% endif %}">Connect wallet</button>
                 <a href="/marketplace/" class="btn-ghost">Browse the marketplace</a>
                 <button id="demo-run-btn" type="button" class="btn-ghost">Try the demo: AI negotiation</button>
-                <button hx-post="/api/indexer/sync/" hx-swap="none" data-reload-on-success class="btn-ghost">⟳ Refresh from chain</button>
             </div>
             <p class="mt-3 text-[12px] leading-[18px] text-muted">Team-run demo wallets on Diana testnet — no judge wallet needed, no judge funds moved.</p>
             <p id="demo-run-status" class="mt-2 text-[13px] text-muted" role="status" aria-live="polite"></p>
