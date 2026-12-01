@@ -591,7 +591,7 @@ def ai_buyer_prepare(request):
                 {"error": "your wallet has no ML-DSA-87 key registered on chain — open QoreX and register/prove it first, then retry"},
                 status=409,
             )
-        if not buyer_status.get("proven"):
+        if not buyer_status.get("possession_proven"):
             return JsonResponse(
                 {"error": "your wallet's ML-DSA-87 key is registered but not proven — prove possession in QoreX first, then retry"},
                 status=409,

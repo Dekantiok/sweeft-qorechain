@@ -248,7 +248,13 @@ def buy_check(request, listing_id: int):
                 from apps.participants.wallet import _pqc_status_via_precompile
 
                 st = _pqc_status_via_precompile(wallet)
-                buyer_key = {"registered": bool(st.get("registered")), "proven": bool(st.get("proven"))}
+                # The precompile helper (and qorsdk.fetch_pqc_status) name this
+                # field ``possession_proven``. Reading ``proven`` here always
+                # answered False and refused every buyer, proven or not.
+                buyer_key = {
+                    "registered": bool(st.get("registered")),
+                    "proven": bool(st.get("possession_proven")),
+                }
                 if not st.get("registered"):
                     return JsonResponse(
                         {
@@ -259,7 +265,7 @@ def buy_check(request, listing_id: int):
                         },
                         status=409,
                     )
-                if not st.get("proven"):
+                if not st.get("possession_proven"):
                     return JsonResponse(
                         {
                             "ok": False,

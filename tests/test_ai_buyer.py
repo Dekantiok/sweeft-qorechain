@@ -182,7 +182,7 @@ class AiBuyerTests(TestCase):
             mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
             mock.patch(
                 "apps.participants.wallet._pqc_status_via_precompile",
-                return_value={"registered": False, "proven": False},
+                return_value={"registered": False, "possession_proven": False},
             ),
         ):
             r = self.client.post(
@@ -192,6 +192,29 @@ class AiBuyerTests(TestCase):
             )
         self.assertEqual(r.status_code, 409, r.content.decode()[:300])
         self.assertIn("ML-DSA-87", r.json()["error"])
+
+    def test_prepare_accepts_buyer_with_proven_pq_key(self):
+        Mandate.objects.create(
+            owner=self.buyer, per_tx_limit_uqor=1_000_000,
+            daily_limit_uqor=5_000_000, state=Mandate.State.ACTIVE,
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+        w3, market = self._active_listing_mock(status=1)
+        with (
+            mock.patch("integrations.qorechain.client.get_evm_client", return_value=w3),
+            mock.patch("integrations.qorechain.contracts.contract_address", return_value="0x7843a4e21a3B73A53299A01322AB5367C6Af85E9"),
+            mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+            mock.patch(
+                "apps.participants.wallet._pqc_status_via_precompile",
+                return_value={"registered": True, "possession_proven": True, "pubkey": "a2V5"},
+            ),
+        ):
+            r = self.client.post(
+                "/api/ai/ai-buyer/prepare/",
+                data=json.dumps({"listing_id": 77}),
+                content_type="application/json",
+            )
+        self.assertEqual(r.status_code, 200, r.content.decode()[:300])
 
     def test_prepare_stale_sold_listing_corrected(self):
         Mandate.objects.create(

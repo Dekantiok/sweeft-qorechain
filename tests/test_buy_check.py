@@ -98,9 +98,50 @@ class BuyCheckTests(TestCase):
             mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
             mock.patch(
                 "apps.participants.wallet._pqc_status_via_precompile",
-                return_value={"registered": False, "proven": False},
+                return_value={"registered": False, "possession_proven": False},
             ),
         ):
             r = self.client.get("/api/marketplace/31/buy-check/")
         self.assertEqual(r.status_code, 409, r.content[:200])
         self.assertIn("ML-DSA-87", r.json()["error"])
+
+    def test_buyer_key_proven_passes(self):
+        self._login("0xbuyer")
+        market = self._chain(status=1)
+        market.functions.depositFactory.return_value.call.return_value = (
+            "0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c"
+        )
+        with (
+            mock.patch("integrations.qorechain.client.get_evm_client"),
+            mock.patch("integrations.qorechain.contracts.contract_address", return_value="0xabc"),
+            mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+            mock.patch(
+                "apps.participants.wallet._pqc_status_via_precompile",
+                # Exactly the shape the real helper returns (and what
+                # qorsdk.fetch_pqc_status uses): possession_proven, not proven.
+                return_value={"registered": True, "possession_proven": True, "pubkey": "a2V5"},
+            ),
+        ):
+            r = self.client.get("/api/marketplace/31/buy-check/")
+        self.assertEqual(r.status_code, 200, r.content[:200])
+        self.assertEqual(r.json()["buyer_key"], {"registered": True, "proven": True})
+
+    def test_buyer_key_registered_but_unproven_409(self):
+        self._login("0xbuyer")
+        market = self._chain(status=1)
+        market.functions.depositFactory.return_value.call.return_value = (
+            "0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c"
+        )
+        with (
+            mock.patch("integrations.qorechain.client.get_evm_client"),
+            mock.patch("integrations.qorechain.contracts.contract_address", return_value="0xabc"),
+            mock.patch("integrations.qorechain.contracts_base.make_contract", return_value=market),
+            mock.patch(
+                "apps.participants.wallet._pqc_status_via_precompile",
+                return_value={"registered": True, "possession_proven": False, "pubkey": "a2V5"},
+            ),
+        ):
+            r = self.client.get("/api/marketplace/31/buy-check/")
+        self.assertEqual(r.status_code, 409, r.content[:200])
+        self.assertIn("registered but not proven", r.json()["error"])
+        self.assertEqual(r.json()["buyer_key"], {"registered": True, "proven": False})
