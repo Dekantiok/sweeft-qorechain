@@ -73,6 +73,9 @@ else:
     }
 
 SECURE_SSL_REDIRECT = True
+# Render's health checker hits the container over plain HTTP without proxy
+# headers — never redirect the health endpoint, or no deploy can pass it.
+SECURE_REDIRECT_EXEMPT = [r"^healthz/"]
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
