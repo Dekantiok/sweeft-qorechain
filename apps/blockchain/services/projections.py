@@ -364,20 +364,70 @@ def _order_state_for_escrow(state: str) -> str:
     return Order.State.FUNDED
 
 
-def _listing_for_escrow(seller, amount_uqor: int):
+def _listing_for_escrow(seller, amount_uqor: int, created_at: int | None = None):
     """Best-effort listing link for a reconciled escrow (display metadata).
 
-    Escrows do not store their listing id on-chain. Match the seller and the
-    amount, and only link when exactly one listing qualifies; ambiguity is
-    better shown as a direct escrow than as the wrong item.
+    Escrows do not store their listing id on-chain, and demo data can hold
+    several listings from the same seller at the same price. Match on
+    seller+price first; when that is ambiguous, use the exact block timestamp
+    the purchase stamped on both the escrow (createdAt) and the listing
+    (updatedAt). Only a single unambiguous match is linked.
     """
     rows = list(
         Listing.objects.filter(
             seller__evm_address__iexact=seller.evm_address,
             price_uqor=amount_uqor,
-        ).order_by("-on_chain_id")[:2]
+        ).order_by("-on_chain_id")[:20]
     )
-    return rows[0] if len(rows) == 1 else None
+    if len(rows) == 1:
+        return rows[0]
+    if not rows or created_at is None:
+        return None
+    market = _contract("SweeftMarketplace")
+    if market is None:
+        return None
+    matches = []
+    for listing in rows:
+        try:
+            on_chain = market.functions.getListing(int(listing.on_chain_id)).call()
+        except Exception:
+            continue
+        if int(on_chain[7]) == int(created_at):
+            matches.append(listing)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _refresh_listing_from_chain(listing) -> None:
+    """Sync one listing's status/quantity from the marketplace.
+
+    A native purchase is invisible to the EVM backfill, so after an ephemeral
+    DB rebuild the listing can still read Active even though the chain sold
+    it. Only called for listings tied to reconciled escrows (a handful).
+    """
+    try:
+        market = _contract("SweeftMarketplace")
+        if market is None:
+            return
+        on_chain = market.functions.getListing(int(listing.on_chain_id)).call()
+        status = int(on_chain[3])
+        quantity = int(on_chain[2])
+        new_status = {
+            1: Listing.Status.ACTIVE,
+            2: Listing.Status.SOLD,
+            3: Listing.Status.CANCELLED,
+        }.get(status, listing.status)
+        fields = []
+        if listing.status != new_status:
+            listing.status = new_status
+            fields.append("status")
+        if listing.quantity != quantity:
+            listing.quantity = quantity
+            fields.append("quantity")
+        if fields:
+            fields.append("updated_at")
+            listing.save(update_fields=fields)
+    except Exception:
+        logger.exception("could not refresh listing %s from chain", listing.on_chain_id)
 
 
 def _project_escrow_from_chain(contract, escrow_id: int) -> bool:
@@ -395,7 +445,12 @@ def _project_escrow_from_chain(contract, escrow_id: int) -> bool:
     state = _escrow_state_from_chain(on_chain)
     order_state = _order_state_for_escrow(state)
 
-    listing = _listing_for_escrow(seller, amount_uqor)
+    listing = _listing_for_escrow(
+        seller, amount_uqor, created_at=int(on_chain[4])
+    )
+    if listing is not None:
+        _refresh_listing_from_chain(listing)
+        listing.refresh_from_db()
     order, _ = Order.objects.get_or_create(
         reference=f"SW-{int(escrow_id):06d}",
         defaults={
@@ -451,25 +506,34 @@ def _project_escrow_from_chain(contract, escrow_id: int) -> bool:
     return created
 
 
-def _relink_reconciled_orders() -> int:
+def _relink_reconciled_orders(contract) -> int:
     """Attach a listing to reconciled orders that lacked one at creation.
 
     A render before the boot seed has indexed listings creates the escrow
-    with ``listing=None``. This pass (DB-only, idempotent) links the title on
-    the next sync. It only touches rows this module created (``create_tx``
-    blank); indexed/direct escrows keep their authoritative order.
+    with ``listing=None``. This pass (idempotent) links the title on the next
+    sync. It only touches rows this module created (``create_tx`` blank);
+    indexed/direct escrows keep their authoritative order.
     """
     linked = 0
     rows = Escrow.objects.select_related("order", "seller").filter(
         order__listing__isnull=True, create_tx=""
     )
     for escrow in rows:
-        listing = _listing_for_escrow(escrow.seller, int(escrow.amount_uqor))
+        try:
+            created_at = int(
+                contract.functions.getEscrow(int(escrow.on_chain_id)).call()[4]
+            )
+        except Exception:
+            created_at = None
+        listing = _listing_for_escrow(
+            escrow.seller, int(escrow.amount_uqor), created_at=created_at
+        )
         if listing is None:
             continue
         order = escrow.order
         order.listing = listing
         order.save(update_fields=["listing", "updated_at"])
+        _refresh_listing_from_chain(listing)
         linked += 1
     return linked
 
@@ -521,7 +585,7 @@ def reconcile_escrows_from_chain(*, escrow_ids=None, max_escrows: int = 100) -> 
                 created += 1
         except Exception:
             logger.exception("could not reconcile escrow %s from chain", escrow_id)
-    linked = _relink_reconciled_orders()
+    linked = _relink_reconciled_orders(contract)
     if created or linked:
         logger.info(
             "reconciled %s escrow(s) from chain, linked %s order(s)", created, linked

@@ -1,7 +1,7 @@
 # Sweeft — QCAI Audit Record
 
 **Network:** QoreChain Diana testnet · **EVM chain ID 9800**
-**Contracts:** `contracts/src/` (6 contracts) · **Tests:** 227 Foundry + 188 Django
+**Contracts:** `contracts/src/` (6 contracts) · **Tests:** 227 Foundry + 190 Django
 **Auditors:** QoreChain dashboard Contract Auditor (EVM/Solidity setting) **and**
 Slither 0.11.6. Latest QCAI score **78/100, MEDIUM (Stage 8, on v10, 28 Nov 2026)**.
 Slither 0.11.6 on v9: Vault 0 High / 0 Medium; cross-contract arbitrary-send/reentrancy triaged in

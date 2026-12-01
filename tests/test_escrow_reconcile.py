@@ -42,6 +42,7 @@ def _escrow(
     amount_wei,
     *,
     deadline=1796723460,
+    created_at=0,
     status=1,
     delivered=False,
     confirmed=False,
@@ -55,7 +56,7 @@ def _escrow(
     row[1] = seller
     row[2] = amount_wei
     row[3] = deadline
-    row[4] = 0
+    row[4] = created_at
     row[5] = status
     row[6] = delivered
     row[7] = confirmed
@@ -95,7 +96,7 @@ class ReconcileEscrowsTests(TestCase):
             metadata_hash="0x" + "cd" * 32,
         )
 
-    def _vault(self, rows: dict[int, tuple], count: int | None = None):
+    def _vault(self, rows: dict[int, tuple], count: int | None = None, listings=None):
         vault = mock.MagicMock()
         vault.functions.escrowCount.return_value.call.return_value = (
             len(rows) if count is None else count
@@ -107,6 +108,29 @@ class ReconcileEscrowsTests(TestCase):
             return result
 
         vault.functions.getEscrow.side_effect = get_escrow
+        # Listing refresh / timestamp disambiguation (marketplace side).
+        default_listing = (
+            self.seller.evm_address,
+            67_000 * 10**12,
+            0,
+            2,  # Sold
+            "",
+            b"\x00" * 32,
+            0,
+            0,
+            ZERO,
+            0,
+        )
+        listing_rows = listings or {}
+
+        def get_listing(listing_id):
+            result = mock.MagicMock()
+            result.call.return_value = listing_rows.get(
+                int(listing_id), default_listing
+            )
+            return result
+
+        vault.functions.getListing.side_effect = get_listing
         return vault
 
     def test_missing_escrow_is_projected_and_linked(self):
@@ -150,6 +174,65 @@ class ReconcileEscrowsTests(TestCase):
         with mock.patch.object(projections, "_contract", return_value=vault):
             self.assertEqual(projections.reconcile_escrows_from_chain(escrow_ids=[99]), 0)
         self.assertEqual(Escrow.objects.count(), 0)
+
+    def test_matched_listing_state_is_refreshed_from_chain(self):
+        # After an ephemeral DB rebuild the listing can read Active even
+        # though the native purchase sold it: chain is authoritative.
+        self.listing.status = Listing.Status.ACTIVE
+        self.listing.quantity = 1
+        self.listing.save(update_fields=["status", "quantity"])
+        rows = {6: _escrow(self.buyer.evm_address, self.seller.evm_address, 67_000 * 10**12)}
+        vault = self._vault(rows)
+        with mock.patch.object(projections, "_contract", return_value=vault):
+            projections.reconcile_escrows_from_chain(escrow_ids=[6])
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, Listing.Status.SOLD)
+        self.assertEqual(self.listing.quantity, 0)
+
+    def test_duplicate_price_listings_use_the_purchase_timestamp(self):
+        # Demo data repeats seller+price. The purchase stamps block.timestamp
+        # on the escrow (createdAt) and the listing (updatedAt); that pair is
+        # the unambiguous link.
+        Listing.objects.create(
+            on_chain_id=74,
+            seller=self.seller,
+            title="Duplicate lamp",
+            price_uqor=67_000,
+            quantity=1,
+            status=Listing.Status.ACTIVE,
+            metadata_hash="0x" + "ab" * 32,
+        )
+        rows = {
+            6: _escrow(
+                self.buyer.evm_address,
+                self.seller.evm_address,
+                67_000 * 10**12,
+                created_at=1796118694,
+            )
+        }
+
+        def listing_row(listing_id):
+            sold = int(listing_id) == 150
+            return (
+                self.seller.evm_address,
+                67_000 * 10**12,
+                0 if sold else 1,
+                2 if sold else 1,
+                "",
+                b"\x00" * 32,
+                0,
+                1796118694 if sold else 1796045847,
+                ZERO,
+                0,
+            )
+
+        vault = self._vault(
+            rows, listings={150: listing_row(150), 74: listing_row(74)}
+        )
+        with mock.patch.object(projections, "_contract", return_value=vault):
+            projections.reconcile_escrows_from_chain(escrow_ids=[6])
+        escrow = Escrow.objects.get(on_chain_id=6)
+        self.assertEqual(escrow.order.listing_id, self.listing.id)
 
     def test_order_listing_is_relinked_on_a_later_pass(self):
         # A render before the seed has indexed listings links nothing; the
