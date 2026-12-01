@@ -16,11 +16,11 @@ Sweeft secures the whole deal, not just the money. Ordinary marketplaces tell yo
 
 Every leg is verifiable by anyone: proof pages decode any transaction or escrow into plain English, the API is public and read-only, and wrong-key / tampered-amount attacks revert on testnet with receipts linked. `tools/reverify.py` re-checks every recorded hash: 223 passed, 0 failed.
 
-Live on QoreChain Diana (EVM chain 9800). Vault (v10): `0x7B6ecF4a3038ecd2c0C9a028dE68bcA44081Cdbc` (qor form: `qor10dhv7j3s8rkd9sxf5q5du69u53qgrndum75vu5`). Full contract list in `docs/deployments.md`. Every browser action runs on the native lane (QoreX `signAndBroadcast`, hybrid `MsgCrossVMCall`) — no EVM windows in the user path. All test tokens are valueless.
+Live on QoreChain Diana (EVM chain 9800). Vault (v11): `0xE0Cf8Ec42Fa21d69487DB41447cd7812660cb48c`. Full contract list in `docs/deployments.md`. Every browser action runs on the native lane (QoreX `signAndBroadcast`, hybrid `MsgCrossVMCall`) — no EVM windows in the user path. All test tokens are valueless.
 
 ## How it's made (paste)
 
-Contracts (Solidity, Foundry, 6 contracts, **198 tests passing**, incl. invariant/fuzz/adversarial suites):
+Contracts (Solidity, Foundry, **227 tests passing**, incl. invariant/fuzz/adversarial suites):
 - **SweeftVault.** Escrow with PQ-gated release and refund. Per-escrow nonces stop replay. Fee/treasury frozen at creation so later governance cannot move in-flight money. Credits-only settlement (pull payments) — no re-entrancy surface while paying out.
 - **SweeftMarketplace.** On-chain listings pin price + metadata hash; `purchaseWithQuote` settles against a seller-signed ML-DSA-87 quote.
 - **SweeftOracleRegistry.** DAO-governed verifier allowlist, configurable M-of-N threshold (1 on testnet), keyVersion pinned to ML-DSA-87.
@@ -29,17 +29,17 @@ Contracts (Solidity, Foundry, 6 contracts, **198 tests passing**, incl. invarian
 
 App: Django monolith; chain is the source of truth, DB is a projection. QoreX login = ML-DSA-87 challenge against the registered key. **Every browser action runs natively** (QoreX native `signAndBroadcast`, hybrid-signed `MsgCrossVMCall`) — no MetaMask, no EVM windows in the UI; `sync_native` indexes native calls. AI assistant via the Meta Model API through server-side tools; the model can never supply a wallet or authorize spending; without `MODEL_API_KEY` it runs in an explicitly labeled demo mode.
 
-Quality gates: 119 Django tests (incl. replay-safety, mandate, verify-page regression) + CI (Foundry, Django, Slither/pip-audit). **QCAI audit: 78/100 MEDIUM on live v10 (Stage 8, 28 Nov 2026)** — every finding mapped in `docs/AUDIT.md`; report PDF in-repo. Reusable packages ship with the repo: Foundry contracts, a Python client, and a read-only MCP server.
+Quality gates: 213 Django tests (incl. replay-safety, mandate, verify-page regression) + CI (Foundry, Django, Slither/pip-audit). **QCAI audit: 78/100 MEDIUM on live v10 (Stage 8, 28 Nov 2026)**; **v11 is unaudited (Stage 9 pending)** — every finding mapped in `docs/AUDIT.md`; report PDF in-repo. Reusable packages ship with the repo: Foundry contracts, a Python client, and a read-only MCP server.
 
 Stack: Solidity + Foundry, Django, PostgreSQL (SQLite demo), QoreChain Diana (EVM 9800), QoreX native only.
 
-Live data is seeded team-wallet testnet activity (106 listings, 21 escrows across all lifecycle states — the app labels it "Seeded demo"), with native-lane listing #105 (`E9398EDE…d985D`) and the discounted quote settlement #2 (0.05 vs 0.06 QOR, `0xb1ddf102…`) proven on-chain.
+Live data is seeded team-wallet testnet activity (160 listings, 21 escrows across all lifecycle states — the app labels it "Seeded demo"), with native-lane listings #107–160 and the discounted quote settlement #2 (0.05 vs 0.06 QOR, `0xb1ddf102…`) proven on-chain.
 
 ## Numbers — already embedded, no separate field
 
 The project page has no stats field (only About + How it's made render). The key
-figures are already woven into the copy above: 106 listings / 21 escrows, 198+119 tests,
-223/223 reverify, QCAI 78/100, native listing #105, quote settlement #2. If the edit form
+figures are already woven into the copy above: 160 listings / 21 escrows, 227+213 tests,
+223/223 reverify, QCAI 78/100 on v10 (v11 unaudited), quote settlement #2. If the edit form
 offers a short-description/tagline field, use: "Post-quantum commerce on QoreChain — PQ-gated
 escrow, on-chain listings, oracle attestations, staked disputes, stake-weighted DAO, and a
 mandate-capped AI. Live on Diana (testnet)."

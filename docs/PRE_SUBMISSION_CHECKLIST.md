@@ -11,28 +11,28 @@ winners announced **16 Dec** (live demo show) · prizes paid Dec 17–22 in stab
 
 - [ ] Public GitHub repo under MIT/Apache-2.0 — ✅ MIT `LICENSE`, repo public
 - [ ] README with build/run info — ✅ (labeled LIVE/RECORDED/SEEDED numbers)
-- [ ] **Video ≤ 3 minutes** — script ✅ (`docs/submission-video-script.md`, 2:50 target, v10 vault, updated claims). **Film + upload: OPEN** — no video file in repo yet. Record from the script, upload (YouTube/unlisted), link wherever the submission form asks.
-- [ ] Testnet addresses listed — ✅ (`docs/deployments.md` v10 stack, `render.yaml`, README)
+- [ ] **Video ≤ 3 minutes** — script ✅ (`docs/submission-video-script.md`, 2:50 target, v11 vault, updated claims). **Film + upload: OPEN** — no video file in repo yet. Record from the script, upload (YouTube/unlisted), link wherever the submission form asks.
+- [ ] Testnet addresses listed — ✅ (`docs/deployments.md` v11 stack, `render.yaml`, README)
 - [ ] Registration complete for **every team member**: GitHub + X + QoreX testnet address connected — **VERIFY on build.qorechain.io/me** (cannot be checked from the repo)
 - [ ] Kit/template/library credits in README — **ADDED** `## Credits` section (see below); confirm the submission form's credit field matches
 - [ ] Built during the event, original work — ✅ git history Nov 2026; remove any leftover reference-project names (done: Meridian/Darwin/Pocket Drop scrubbed, Nov 29)
 - [ ] Team size 1–3 for this category — ✅ (solo)
-- [ ] **Commit + push before Dec 2** — the Nov 29 fix batch (verify fix, reverify native fallback, reverify badge, doc reconciliation, name scrub) is uncommitted in the working tree. Checks inspect the submitted repo; push it.
+- [ ] **Commit + push before Dec 2** — main is pushed to `origin/main` (1 Dec, README + v11 hardening current). Keep pushing; checks inspect the submitted repo.
 
 ## 2. Category main requirements
 
 - [x] `pqcVerify` on sensitive actions — release/refund/carrier/verifier/quote, domain-separated, per-escrow nonces
-- [x] Two-stage QCAI audit — **eight stages**, Stage 8: 78/100 MEDIUM on live v10 (PDF + mapping in `docs/AUDIT.md`)
-- [x] Foundry tests — 198 passing, incl. adversarial + invariant suites; 119 Django tests
+- [x] Two-stage QCAI audit — **eight stages**, Stage 8: 78/100 MEDIUM on live v10 (PDF + mapping in `docs/AUDIT.md`). **v11 is unaudited** — Stage 9 follows the live native E2E.
+- [x] Foundry tests — **227 passing**, incl. adversarial + invariant suites; **213 Django tests**
 - [x] Scoped EVM window — `integrations/qorechain/window.py` (4000 blocks / 160 txs / 20 QOR cap), relayer/testnet-only
-- [ ] **Jury Q&A one-liner ready** (finalists get a 48h change request — answer fast): "The window bounds the testnet relayer; browser users never use windows — they sign natively via QoreX `signAndBroadcast` and the hybrid `MsgCrossVMCall` invokes the same contracts. Scoped window is declared Verified on our project page."
+- [x] **Jury Q&A one-liner ready** (finalists get a 48h change request — answer fast): "The window bounds only the testnet relayer gas-payer; browser users sign natively via QoreX `signAndBroadcast` — funds move bank-lane into personal deposit vaults (`bindDeposit` + non-payable twins), and every movement out is `pqcVerify`-gated on-chain with per-escrow nonces."
 
 ## 3. Polish judges see first (fix before Dec 2)
 
-- [ ] **Build page profile is stale** — `/p/sweeft` still says "136 tests, Stage 6, MetaMask EVM lane". Sync with `docs/BUILD_PAGE_UPDATE.md` (paste-ready v10 copy). Judge impressions form there before opening the repo.
-- [ ] Video closing card: v10 vault `0x7B6e…1Cdbc` ✅ in script (old `0x820C…` removed)
-- [ ] Demo warm-up: Render demo self-seeds on boot (SQLite ephemeral; backfill rebuilds the catalog from chain — open it once before judging windows). **Also set `SWEEFT_DEPLOYER_MNEMONIC` (testnet team mnemonic) in the Render dashboard** or the "Try the demo" button fails with `SWEEFT_DEPLOYER_MNEMONIC missing`. QoreX must be in **Testnet (Diana)** mode (note already in UI)
-- [ ] `/verify/`, `/drill/`, `/proof/` judge path re-tested end-to-end from a clean browser (nov 29 fixes: verify-500 resolved, drill badge = 223/0)
+- [ ] **Build page profile is stale** — `/p/sweeft` still says "136 tests, Stage 6, MetaMask EVM lane". Sync with `docs/BUILD_PAGE_UPDATE.md` (paste-ready v11 copy). Judge impressions form there before opening the repo.
+- [ ] Video closing card: v11 vault `0xE0Cf…cb48c` ✅ in script (v10 `0x7B6e…` retired)
+- [x] Demo warm-up (verified 1 Dec: home 200, 145 active listings, 16 escrows indexed; one-click `demo-run` settled live, listing #84 at 0.02125 QOR). Render demo self-seeds on boot (SQLite ephemeral; backfill rebuilds the catalog from chain — open it once before judging windows). `SWEEFT_DEPLOYER_MNEMONIC` confirmed set (live `demo-run` 200). QoreX must be in **Testnet (Diana)** mode (note already in UI)
+- [x] `/verify/`, `/drill/`, `/proof/` judge path re-tested end-to-end from a clean browser (Nov 29: verify-500 resolved, drill badge = 223/0; Dec 1: native-lane txs verify with live PQ checks, proof page normalizes pasted hashes, AI-buyer confirm reads REST+RPC)
 
 ## 4. Social proof gap vs. Pocket Drop (closes the 1st-place gap)
 
