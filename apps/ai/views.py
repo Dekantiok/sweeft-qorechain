@@ -461,6 +461,11 @@ def ai_buyer_find(request):
     candidates = list(
         candidates.select_related("seller", "category").order_by("price_uqor", "on_chain_id")[:10]
     )
+    # The DB lags the chain (especially after an ephemeral-DB rebuild), so a
+    # picker built on rows alone offers sold listings and the judge only
+    # learns at prepare time. Re-check the shortlist against the contract
+    # and serve only what is still Active; stale rows are healed in place.
+    candidates = _drop_sold_candidates(candidates)
 
     out = []
     for listing in candidates:
@@ -718,6 +723,63 @@ def ai_buyer_prepare(request):
             "network": network.chain_id,
         },
     })
+
+
+def _drop_sold_candidates(candidates: list) -> list:
+    """Keep only listings the contract still shows as Active.
+
+    Reads are fanned out over a small thread pool so one slow public RPC
+    cannot stall the picker; any listing whose status cannot be read is
+    kept (fail-open — prepare re-checks anyway). Stale rows are corrected
+    in place so the next picker, page, and API call stop offering them.
+    """
+    if not candidates:
+        return candidates
+    try:
+        from integrations.qorechain.client import get_evm_client
+        from integrations.qorechain.contracts import artifact_path, contract_address
+        from integrations.qorechain.contracts_base import load_abi, make_contract
+
+        from apps.marketplace.models import Listing
+
+        market_addr = contract_address("SweeftMarketplace")
+        if not market_addr:
+            return candidates
+        market = make_contract(
+            get_evm_client(), market_addr, load_abi(artifact_path("SweeftMarketplace"))
+        )
+    except Exception:
+        logger.exception("candidate status refresh unavailable")
+        return candidates
+
+    import concurrent.futures
+
+    def _on_chain_status(listing) -> tuple | None:
+        try:
+            return (listing, int(market.functions.getListing(int(listing.on_chain_id)).call()[3]))
+        except Exception:
+            return (listing, None)
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            checked = list(pool.map(_on_chain_status, candidates, timeout=40))
+    except Exception:
+        logger.exception("candidate status refresh failed")
+        return candidates
+
+    fresh = []
+    for listing, status in checked:
+        if status is None or status == 1:
+            fresh.append(listing)
+            continue
+        try:
+            listing.status = (
+                Listing.Status.SOLD if status == 2 else Listing.Status.CANCELLED
+            )
+            listing.save(update_fields=["status"])
+        except Exception:
+            logger.exception("could not heal stale listing %s", listing.on_chain_id)
+    return fresh
 
 
 def _tx_verification_error(tx_hash: str, participant: Participant) -> str | None:

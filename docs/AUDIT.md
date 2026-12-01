@@ -1,9 +1,9 @@
 # Sweeft — QCAI Audit Record
 
 **Network:** QoreChain Diana testnet · **EVM chain ID 9800**
-**Contracts:** `contracts/src/` (6 contracts) · **Tests:** 227 Foundry + 203 Django
+**Contracts:** `contracts/src/` (6 contracts) · **Tests:** 227 Foundry + 209 Django
 **Auditors:** QoreChain dashboard Contract Auditor (EVM/Solidity setting) **and**
-Slither 0.11.6. Latest QCAI score **78/100, MEDIUM (Stage 8, on v10, 28 Nov 2026)**.
+Slither 0.11.6. Latest QCAI score **72/100, HIGH (Stage 9, on v11, 1 Dec 2026)**; prior best 78/100 MEDIUM (Stage 8, on v10, 28 Nov 2026).
 Slither 0.11.6 on v9: Vault 0 High / 0 Medium; cross-contract arbitrary-send/reentrancy triaged in
 `docs/audit/stage-7/FINDINGS.md`.
 
@@ -444,6 +444,42 @@ paths are not flagged beyond the previously-triaged Vault panels).
 `SweeftMarketplaceQuotes` Foundry tests pass (valid, wrong-buyer,
 expired, replayed, above-asking, unregistered-key). Django: 94 tests.
 Live discounted quote settled on v10 (tx `0xb1ddf102…`).
+
+## Stage 9 — QCAI on v11 (72/100, HIGH), 1 Dec 2026
+
+**Scope:** split-fund v11 stack (bundle `docs/audit/stage-9/sweeft-combined.sol`,
+7 files, 152,958 bytes, from HEAD `9478b20`). Report text in
+`docs/audit/stage-9/REPORT.txt`; PDF export still to be archived in
+`docs/audit/stage-9/`. Local pre-audit before the dashboard run: Foundry
+**227/227 passed**; Slither 0.11.6 on 15 contracts, 100 results, triaged in
+`docs/audit/stage-9/FINDINGS.md`.
+
+New vs Stage 8: `SweeftDepositVault` (+ factory) and the non-payable
+`*FromDeposit` twins (`bindDeposit` → `fundFromDeposit`,
+`purchaseFromDeposit`, `purchaseWithQuoteFromDeposit`, `stakeFromDeposit`,
+`openDisputeFromDeposit`, `appealFromDeposit`, `proposeFromDeposit`,
+`castVoteFromDeposit`). All twins delegate to the audited v10 internals.
+The v11 delta introduced **no new flag class**; the score move 78 → 72 is
+the pre-existing one-HIGH access-control template now naming the new
+`setDepositFactory` setter, with the risk label HIGH (vs Stage 8 MEDIUM).
+
+| ID | Severity | Location | Finding | Status |
+|---|---|---|---|---|
+| Q9-1 | HIGH | `SweeftVault.sol:release()` / `_settleRelease` | Potential reentrancy in funds release | **False positive (Q7-3/Q8-4).** `nonReentrant` + state-before-settle; `_settleRelease` is credits-only, zero external calls |
+| Q9-2 | HIGH | `SweeftVault.sol:setDisputeBoard/setMarketplace/setDepositFactory` | Missing access control | **False positive (Q8-1 +1 setter).** All `onlyDeployer` one-shot wirings, zero-check + `AlreadyWired` |
+| Q9-3 | MEDIUM | `SweeftVault.sol:_feeForAmount()` | Overflow | **Already fixed (Stage 5).** `bps` cap + `max/bps` check, 0.8 checked math |
+| Q9-4 | MEDIUM | `SweeftVault.sol:withdrawCredits/_requirePqcSignature/_require*Signature` | Unchecked returns | **Already fixed.** Checked `ok` + typed precompile calls that revert on failure |
+| Q9-5 | MEDIUM | `SweeftVault.sol:attestEvidence/_verifierThreshold` | Oracle manipulation | **Acknowledged control.** DAO-governed M-of-N verifiers (1 on testnet) + bound DELIVERED-only carrier payloads |
+| Q9-6 | LOW | `SweeftDisputeBoard.sol:_drawPanel()` | Unbounded loop | **Already fixed (Q8-5).** Hard-bounded at 128 attempts |
+| Q9-7 | LOW | `SweeftVault.sol` | Missing ERC standards | **Not applicable by design** (escrow vault, no token) |
+
+Pre-audit D-items (unchanged, Low/Info for v12): D-1 unguarded
+`checkpointBaseline()` (tracker only); D-2 `pullTo` CEI order (benign);
+D-3 zero-value pull (masters revert on 0); D-4 ctor zero-checks (factory-only);
+D-5 exact pragma. None was promoted by the dashboard run. Slither deltas
+from v11 code: +1 low-level-call site, +3 missing-zero-checks, +1
+cyclomatic-complexity twin. Live native E2E: `docs/deployments.md` (v11) +
+`tools/e2e_vertical_v11.py`.
 
 ## Adversarial test record (merged appendix)
 

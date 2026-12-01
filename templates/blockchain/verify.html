@@ -15,6 +15,7 @@
 <h2 class="text-sm font-semibold text-ink">Result</h2>
 <dl class="mt-4 grid gap-x-8 gap-y-2 text-xs sm:grid-cols-2">
 <dt class="text-muted">tx</dt><dd class="hash break-all text-muted">{{ result.tx_hash }}</dd>
+{% if result.lane %}<dt class="text-muted">lane</dt><dd class="text-muted">{{ result.lane }}{% if result.memo %} · memo {{ result.memo }}{% endif %}{% if result.message_count %} · {{ result.message_count }} message(s){% endif %}</dd>{% endif %}
 <dt class="text-muted">kind</dt><dd class="text-muted">{{ result.kind }}</dd>
 <dt class="text-muted">block</dt><dd class="text-muted">{{ result.block|default:"-" }}</dd>
 <dt class="text-muted">status</dt><dd class="text-muted">{{ result.status|default:"-" }}</dd>

@@ -14,6 +14,7 @@ post-quantum gates against live chain state:
 from __future__ import annotations
 
 import logging
+import re
 
 from eth_abi import abi
 
@@ -26,6 +27,7 @@ _ATTEST_VERIFIER = ["uint256", "address", "bytes32", "uint64", "uint64", "bytes"
 _RELEASE = ["uint256", "bytes"]
 _RESOLVE = ["uint256", "bool"]
 _PURCHASE_WITH_QUOTE = ["uint256", "uint64", "uint256", "uint64", "bytes"]
+_PURCHASE = ["uint256", "uint64", "uint256", "bytes32"]
 
 
 def _w3():
@@ -110,6 +112,29 @@ def _zero_hex(b32: bytes) -> str:
 
 def verify_transaction(tx_hash: str) -> dict:
     w3 = _w3()
+    clean = (tx_hash or "").strip()
+    bare = clean[2:] if clean.lower().startswith("0x") else clean
+    # Native lane first: every wallet action (purchase, confirm, release) is
+    # a Cosmos MsgCrossVMCall, invisible to the EVM RPC.
+    native = None
+    if re.fullmatch(r"[0-9A-Fa-f]{64}", bare or ""):
+        try:
+            from apps.participants.wallet import _fetch_login_tx
+
+            native = _fetch_login_tx(bare)
+        except Exception:
+            logger.exception("native lane read failed during verification")
+            native = None
+    if native is not None:
+        try:
+            return _verify_native_tx(w3, clean, native)
+        except Exception as exc:
+            logger.exception("native verification pipeline failed")
+            return {
+                "error": f"{type(exc).__name__}: {str(exc)[:160]}",
+                "tx_hash": clean,
+                "lane": "native",
+            }
     try:
         tx = w3.eth.get_transaction(tx_hash)
         receipt = w3.eth.get_transaction_receipt(tx_hash)
@@ -165,7 +190,110 @@ def verify_transaction(tx_hash: str) -> dict:
             ),
         )
         return _verify_marketplace_tx(w3, market, result, data)
-    return _verify_vault_tx(w3, vault, result, data, selector)
+    return _verify_vault_tx(w3, vault, result, data, data[2:10].lower())
+
+
+_CROSSVM_TYPE = "/qorechain.crossvm.v1.MsgCrossVMCall"
+_BANK_SEND_TYPE = "/cosmos.bank.v1beta1.MsgSend"
+
+
+def _evm_hex_from_sender(sender: str) -> str:
+    """Map a bech32 account to its EVM hex (same account hash)."""
+    try:
+        from qorsdk.address import bech32_to_hex
+
+        return "0x" + bech32_to_hex(sender).lower().replace("0x", "")
+    except Exception:
+        return sender
+
+
+def _verify_native_tx(w3, tx_hash: str, native: dict) -> dict:
+    """Decode a Cosmos-lane tx and run the same PQ-gate checks as the EVM lane.
+
+    The cross-VM payload is the exact EVM calldata, so the vault/marketplace
+    decoders below apply unchanged; only reads (eth_call) touch the EVM RPC.
+    """
+    import base64
+
+    response = native.get("tx_response") or {}
+    body = (native.get("tx") or {}).get("body") or {}
+    try:
+        code = int(response.get("code"))
+    except (TypeError, ValueError):
+        code = None
+    messages = body.get("messages") or []
+    if not isinstance(messages, list):
+        messages = []
+
+    result: dict = {
+        "tx_hash": tx_hash,
+        "lane": "native",
+        "block": response.get("height"),
+        "status": 1 if code == 0 else 0,
+        "memo": body.get("memo") or "",
+        "message_count": len(messages),
+        "kind": "native transaction",
+        "checks": {},
+        "events": [],
+        "settlement": None,
+    }
+
+    crossvm = [
+        m
+        for m in messages
+        if isinstance(m, dict) and m.get("@type") == _CROSSVM_TYPE
+    ]
+    if not crossvm:
+        sends = [
+            m
+            for m in messages
+            if isinstance(m, dict) and m.get("@type") == _BANK_SEND_TYPE
+        ]
+        if sends:
+            first = sends[0]
+            result.update(
+                {
+                    "kind": "native bank send",
+                    "from": first.get("from_address"),
+                    "to": first.get("to_address"),
+                    "settlement": {"amount": first.get("amount")},
+                }
+            )
+            return result
+        kinds = sorted(
+            {str(m.get("@type", "")).split(".")[-1] for m in messages if isinstance(m, dict)}
+        )
+        result["kind"] = "native " + (kinds[0] if kinds else "transaction")
+        senders = sorted(
+            {str(m.get("sender") or "") for m in messages if isinstance(m, dict) and m.get("sender")}
+        )
+        if senders:
+            result["from"] = senders[0]
+        return result
+
+    msg = crossvm[0]
+    sender_hex = _evm_hex_from_sender(str(msg.get("sender") or ""))
+    target = str(msg.get("target_contract") or "")
+    try:
+        data = "0x" + base64.b64decode(msg.get("payload") or "").hex()
+    except Exception:
+        data = "0x"
+    try:
+        to_addr = w3.to_checksum_address(target) if target else None
+    except Exception:
+        to_addr = None
+    result.update({"from": sender_hex, "to": to_addr or target})
+    if len(crossvm) > 1:
+        result["kind"] = f"native batch ({len(crossvm)} calls, showing the first)"
+
+    vault = _vault(w3)
+    market = _marketplace(w3)
+    if market is not None and to_addr is not None and to_addr == market.address:
+        return _verify_marketplace_tx(w3, market, result, data)
+    if vault is not None and to_addr is not None and to_addr == vault.address:
+        return _verify_vault_tx(w3, vault, result, data, data[2:10])
+    result["kind"] = "other native contract call"
+    return result
 
 
 def _verify_vault_tx(w3, vault, result: dict, data: str, selector: str) -> dict:
@@ -198,6 +326,12 @@ def _verify_vault_tx(w3, vault, result: dict, data: str, selector: str) -> dict:
             result["checks"].update(_verify_carrier_authorization(w3, vault, args))
         elif kind == "attest_verifier":
             result["checks"].update(_verify_verifier_authorization(w3, vault, args))
+        elif kind == "confirm_receipt":
+            # Escrow struct: 7=fulfilledConfirmed.
+            result["checks"]["receipt_confirmed_on_chain"] = bool(state[7])
+        elif kind == "mark_delivered":
+            # Escrow struct: 6=delivered.
+            result["checks"]["delivered_on_chain"] = bool(state[6])
     except Exception as exc:
         logger.exception("verification pipeline failed")
         result["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
@@ -214,6 +348,10 @@ def _decode_market_call(w3, data: str):
         return "undecodable", None
     candidates = [
         ("purchase_with_quote", _PURCHASE_WITH_QUOTE, _selector_of(w3, "purchaseWithQuote(uint256,uint64,uint256,uint64,bytes)")),
+        ("purchase", _PURCHASE, _selector_of(w3, "purchase(uint256,uint64,uint256,bytes32)")),
+        ("purchase_from_deposit", _PURCHASE, _selector_of(w3, "purchaseFromDeposit(uint256,uint64,uint256,bytes32)")),
+        ("purchase_with_quote_from_deposit", _PURCHASE_WITH_QUOTE, _selector_of(w3, "purchaseWithQuoteFromDeposit(uint256,uint64,uint256,uint64,bytes)")),
+        ("bind_deposit", [], _selector_of(w3, "bindDeposit()")),
     ]
     for name, types, sig in candidates:
         if sig == selector:
@@ -245,7 +383,30 @@ def _verify_marketplace_tx(w3, market, result: dict, data: str) -> dict:
     """
     kind, args = _decode_market_call(w3, data)
     result["kind"] = kind
-    if args is None or kind != "purchase_with_quote":
+    if args is None:
+        return result
+    if kind in (
+        "purchase",
+        "purchase_from_deposit",
+        "purchase_with_quote_from_deposit",
+    ):
+        # Plain/deposit purchase: no PQ quote to re-check, but the listing
+        # terms it settled at are worth showing (price + sold state).
+        listing_id = int(args[0])
+        result["listing_id"] = listing_id
+        try:
+            state = market.functions.getListing(listing_id).call()
+            result["settlement"] = {
+                "listing_status": int(state[3]),
+                "seller": state[0],
+                "agreed_price_wei": int(args[2]),
+            }
+            result["checks"]["listing_sold_on_chain"] = int(state[3]) == 2
+        except Exception as exc:
+            logger.exception("marketplace verification pipeline failed")
+            result["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        return result
+    if kind != "purchase_with_quote":
         return result
     listing_id = int(args[0])
     result["listing_id"] = listing_id
@@ -317,6 +478,9 @@ def _decode_call(w3, vault, data, selector):
         ("attest_carrier", _ATTEST_CARRIER, _selector_of(w3, "attestCarrierEvidence(uint256,string,string,bytes32,uint64,uint64,bytes)")),
         ("attest_verifier", _ATTEST_VERIFIER, _selector_of(w3, "attestEvidence(uint256,address,bytes32,uint64,uint64,bytes)")),
         ("resolve_dispute", _RESOLVE, _selector_of(w3, "resolveDispute(uint256,bool)")),
+        ("confirm_receipt", ["uint256"], _selector_of(w3, "confirmReceipt(uint256)")),
+        ("mark_delivered", ["uint256"], _selector_of(w3, "markDelivered(uint256)")),
+        ("fund_escrow", ["uint256"], _selector_of(w3, "fundEscrow(uint256)")),
     ]
     for name, types, sig in candidates:
         if sig == selector:

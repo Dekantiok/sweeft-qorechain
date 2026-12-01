@@ -109,6 +109,7 @@
             <div id="ai-buyer-results" class="grid gap-3"></div>
             <p id="ai-buyer-status" class="text-[13px] text-muted" role="status" aria-live="polite"></p>
         </div>
+        <div id="ai-buyer-toasts" class="fixed right-4 top-4 z-50 flex w-[min(92vw,360px)] flex-col gap-2" aria-live="polite"></div>
     </section>
     {% endif %}
 
@@ -296,6 +297,19 @@
     var buyerFind = document.getElementById("ai-buyer-find");
     var buyerResults = document.getElementById("ai-buyer-results");
     var buyerStatus = document.getElementById("ai-buyer-status");
+    var buyerToasts = document.getElementById("ai-buyer-toasts");
+    function toast(msg, kind) {
+        if (buyerStatus) buyerStatus.textContent = msg;
+        if (!buyerToasts) return;
+        var el = document.createElement("div");
+        var border = kind === "error" ? "border-red-400/40" : kind === "ok" ? "border-emerald-400/40" : "border-line";
+        el.className = "rounded-xl border " + border + " bg-black/90 px-4 py-3 text-[13px] text-ink shadow-xl";
+        el.textContent = msg;
+        buyerToasts.appendChild(el);
+        while (buyerToasts.children.length > 4) buyerToasts.removeChild(buyerToasts.firstChild);
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 8000);
+        el.addEventListener("click", function () { if (el.parentNode) el.parentNode.removeChild(el); });
+    }
     function buyerJson(url, body) {
         return fetch(url, {
             method: "POST",
@@ -323,6 +337,7 @@
             }
             btn.textContent = "Funding vault, then confirm in your wallet…";
             buyerStatus.textContent = "Funding vault, then confirm in your wallet… (approve each QoreX popup: vault, transfer, bind, buy)";
+            toast("Funding vault, then confirm each QoreX popup: vault, transfer, bind, buy.", "info");
             // v11 split-fund: personal vault (native bank) -> bind -> spend.
             // The spend itself is non-payable (purchaseFromDeposit), so no
             // tx funds — the chain rejects payable cross-VM.
@@ -332,10 +347,13 @@
             );
             console.log("AI buyer purchase tx:", funding.spendTx);
             void broadcastSync();
+            toast("Purchase signed (" + funding.spendTx.slice(0, 20) + "…) — verifying on-chain…", "info");
             var done = await buyerJson("/api/ai/ai-buyer/confirm/", { action_id: data.action_id, tx_hash: funding.spendTx });
             buyerStatus.innerHTML = "Bought. Receipt: <a class='underline' href='" + done.proof_url + "'>tx proof</a> · <a class='underline' href='" + done.verify_url + "'>PQ verify</a>";
+            toast("Bought. Tap Receipt for the tx proof.", "ok");
         } catch (err) {
             buyerStatus.textContent = "Purchase did not complete: " + (err.message || err);
+            toast("Purchase did not complete: " + (err.message || err), "error");
         } finally {
             btn.disabled = false;
             btn.textContent = "Buy (wallet signs)";
@@ -364,8 +382,10 @@
                     : (data.budget_required || "No candidates.");
                 if (!data.candidates || !data.candidates.length) {
                     buyerStatus.textContent += " No active listings match — try a broader word or higher caps.";
+                    toast("No active listings match — try a broader word or higher caps.", "error");
                     return;
                 }
+                toast(data.candidates.length + " active listing(s) in budget — chain-checked just now.", "ok");
                 data.candidates.forEach(function (c) {
                     var card = document.createElement("div");
                     card.className = "rounded-xl border border-line bg-black/40 p-4 flex flex-wrap items-center gap-3";
@@ -390,6 +410,7 @@
                 });
             } catch (err) {
                 buyerStatus.textContent = "Find failed: " + (err.message || err);
+                toast("Find failed: " + (err.message || err), "error");
             } finally {
                 buyerFind.disabled = false;
             }
