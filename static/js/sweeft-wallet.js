@@ -284,8 +284,58 @@ function requireNativeSigner() {
     return native;
 }
 
+    /** Read the wallet's currently active Diana account (silent on approved sites). */
+    async function activeQorAddress(native, step) {
+        try {
+            const key = await native.getKey("qorechain-diana");
+            const addr = key && typeof key.bech32Address === "string" ? key.bech32Address.trim() : "";
+            if (!addr) throw new Error("no account address");
+            return addr;
+        } catch (err) {
+            throw new Error(`${step}: could not read the active QoreX account — unlock QoreX and retry`);
+        }
+    }
+
+    /** Fail fast when the user switched accounts in QoreX mid-flow: the server
+     *  prepares every message for the connected (session) account, and QoreX
+     *  refuses to sign for any other — surface which account is active. */
+    async function requireSameAccount(native, step) {
+        const expected = (window.SWEEFT_WALLET_QOR || "").trim().toLowerCase();
+        if (!expected) return;
+        const active = (await activeQorAddress(native, step)).toLowerCase();
+        if (active !== expected) {
+            throw new Error(
+                `${step}: QoreX is on a different account (${active.slice(0, 12)}…${active.slice(-6)}) ` +
+                `than this page (${expected.slice(0, 12)}…${expected.slice(-6)}). Switch back or reconnect, then retry`
+            );
+        }
+    }
+
+    /** Normalize a signAndBroadcast result the way Qwakk does: a bare 64-hex
+     *  hash, and an explicit failure when the wallet reports a non-zero code.
+     *  A "pending" shield (wallet stopped waiting) is not a failure here —
+     *  our flows follow the hash into a block afterwards. */
+    function extractTxHash(result, step) {
+        const raw = (typeof result === "string") ? result
+            : (result && typeof result === "object")
+                ? (result.txHash || result.txhash || result.hash || result.tx_hash
+                    || (typeof result.result === "string" ? result.result : ""))
+                : "";
+        const bare = String(raw || "").trim().replace(/^0x/i, "");
+        if (!/^[0-9A-Fa-f]{64}$/.test(bare)) {
+            throw new Error(`${step}: QoreX did not return a transaction hash — check QoreX activity to see what happened`);
+        }
+        const code = result && typeof result === "object" ? result.code : undefined;
+        if (code !== undefined && code !== null && Number(code) !== 0) {
+            throw new Error(`${step}: transaction rejected by the network (code ${Number(code)}) — nothing was spent`);
+        }
+        return bare;
+    }
+
 async function sendNativeBySpec(to, fn, args, opts = {}) {
         const native = requireNativeSigner();
+        const step = opts.step || `sign ${fn}`;
+        await requireSameAccount(native, step);
         const prepared = await jsonPost("/api/wallet/native/prepare/", {
             to_evm: to,
             fn_name: fn,
@@ -306,18 +356,13 @@ async function sendNativeBySpec(to, fn, args, opts = {}) {
         } catch (err) {
             throw new Error(`QoreX signAndBroadcast: ${(err && err.message) || err}`);
         }
-        // QoreX builds return the hash directly; accept common shapes.
-        if (typeof result === "string") return result;
-        if (result && typeof result === "object") {
-            const txHash = result.txHash || result.txhash || result.hash || result.tx_hash;
-            if (txHash) return txHash;
-            if (result.result && typeof result.result === "string") return result.result;
-        }
-        return result;
+        return extractTxHash(result, step);
     }
 
 async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         const native = requireNativeSigner();
+        const step = opts.step || "bank-send";
+        await requireSameAccount(native, step);
         const prepared = await jsonPost("/api/wallet/native/prepare/", {
             kind: "bank_send",
             to_qor: toQor,
@@ -336,13 +381,7 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         } catch (err) {
             throw new Error(`QoreX signAndBroadcast: ${(err && err.message) || err}`);
         }
-        if (typeof result === "string") return result;
-        if (result && typeof result === "object") {
-            const txHash = result.txHash || result.txhash || result.hash || result.tx_hash;
-            if (txHash) return txHash;
-            if (result.result && typeof result.result === "string") return result.result;
-        }
-        return result;
+        return extractTxHash(result, step);
     }
 
     // Deposit flow (v11 split-fund): the native bank lane *does* move funds,
@@ -384,7 +423,7 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
             try {
                 await sendNativeBySpec(
                     factoryAddr, "vaultFor", [me],
-                    { contract: "SweeftDepositVaultFactory", memo: "vaultFor" },
+                    { contract: "SweeftDepositVaultFactory", memo: "vaultFor", step: "step 1/4 vaultFor" },
                 );
             } catch (err) {
                 stepError("step 1/4 vaultFor (create personal vault)", err);
@@ -409,7 +448,7 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
             if (!vaultTarget) throw new Error("step 2/4 bank-send: deposit vault has no native identity.");
             progress("step 2/4: approve the bank transfer in QoreX (funding " + vaultAddr + ")…");
             try {
-                bankTx = await sendNativeBankSend(vaultTarget, capped, { memo: "deposit " + actFn });
+                bankTx = await sendNativeBankSend(vaultTarget, capped, { memo: "deposit " + actFn, step: "step 2/4 bank-send" });
             } catch (err) {
                 stepError("step 2/4 bank-send (fund personal vault " + vaultAddr + ")", err);
             }
@@ -440,7 +479,7 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         try {
             bindTx = await sendNativeBySpec(
                 masterAddr, "bindDeposit", [],
-                { contract: opts.contract || "SweeftDisputeBoard", memo: "bindDeposit" },
+                { contract: opts.contract || "SweeftDisputeBoard", memo: "bindDeposit", step: "step 3/4 bindDeposit" },
             );
         } catch (err) {
             stepError("step 3/4 bindDeposit (pull vault " + vaultAddr + " into " + masterAddr + ")", err);
@@ -452,7 +491,7 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
         try {
             spendTx = await sendNativeBySpec(
                 masterAddr, actFn, actArgs || [],
-                { contract: opts.contract || "SweeftDisputeBoard", memo: actFn },
+                { contract: opts.contract || "SweeftDisputeBoard", memo: actFn, step: "step 4/4 " + actFn },
             );
         } catch (err) {
             stepError("step 4/4 " + actFn + " (bind tx " + bindTx + " succeeded — retry the buy, the credit is kept)", err);

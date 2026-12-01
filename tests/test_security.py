@@ -249,6 +249,81 @@ class WalletLoginTests(TestCase):
         self.assertEqual(body["evm"].lower(), evm.lower())
         self.assertEqual(body["qor"], hex_to_bech32(evm))
 
+    def test_qorex_login_survives_key_rotation(self):
+        """Rotation regression: the SDK caches positive PQC answers per worker.
+
+        A wallet that rotates after this worker cached the old key signs with
+        the new key; verification must retry once with a fresh read instead
+        of failing with PQ_SIGNATURE_INVALID forever.
+        """
+        import base64
+        import os
+        from unittest import mock
+
+        from qorsdk.address import hex_to_bech32
+
+        from apps.participants.wallet import _verify_qorex
+
+        qor = hex_to_bech32("0x3333333333333333333333333333333333333333")
+        old_key = base64.b64encode(os.urandom(2592)).decode()
+        new_key = base64.b64encode(os.urandom(2592)).decode()
+        new_raw = base64.b64decode(new_key)
+
+        def fake_fetch(rest_url, address):
+            # First read serves the stale cached answer; after the code
+            # drops the cache it serves the rotated key.
+            if fake_fetch.calls == 0:
+                fake_fetch.calls += 1
+                return {"registered": True, "pubkey": old_key, "possession_proven": False}
+            return {"registered": True, "pubkey": new_key, "possession_proven": True}
+
+        fake_fetch.calls = 0
+
+        def fake_verify(chain_id, address, message, sig_obj, public_key, flag):
+            if bytes(public_key) != new_raw:
+                raise Exception("QoreSign verification failed: code='PQ_SIGNATURE_INVALID'")
+            return True
+
+        with (
+            mock.patch("qorsdk.fetch_pqc_status", side_effect=fake_fetch),
+            mock.patch("qorsdk.clear_pqc_status_cache"),
+            mock.patch("qoresign.message_signature_from_json", return_value=object()),
+            mock.patch("qoresign.verify_message", side_effect=fake_verify),
+        ):
+            ok, reason = _verify_qorex(qor, "hello", "", '{"sig": 1}')
+        self.assertTrue(ok, reason)
+        self.assertEqual(reason, "")
+        self.assertEqual(fake_fetch.calls, 1)  # one stale read, one fresh
+
+    def test_qorex_login_still_rejects_wrong_key(self):
+        """The rotation retry must not turn a genuine mismatch into a login."""
+        import base64
+        import os
+        from unittest import mock
+
+        from qorsdk.address import hex_to_bech32
+
+        from apps.participants.wallet import _verify_qorex
+
+        qor = hex_to_bech32("0x4444444444444444444444444444444444444444")
+        key = base64.b64encode(os.urandom(2592)).decode()
+
+        def fake_verify(chain_id, address, message, sig_obj, public_key, flag):
+            raise Exception("QoreSign verification failed: code='PQ_SIGNATURE_INVALID'")
+
+        with (
+            mock.patch(
+                "qorsdk.fetch_pqc_status",
+                return_value={"registered": True, "pubkey": key, "possession_proven": True},
+            ),
+            mock.patch("qorsdk.clear_pqc_status_cache"),
+            mock.patch("qoresign.message_signature_from_json", return_value=object()),
+            mock.patch("qoresign.verify_message", side_effect=fake_verify),
+        ):
+            ok, reason = _verify_qorex(qor, "hello", "", '{"sig": 1}')
+        self.assertFalse(ok)
+        self.assertIn("PQ_SIGNATURE_INVALID", reason)
+
 
 class MandateTests(TestCase):
     def setUp(self):

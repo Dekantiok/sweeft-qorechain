@@ -133,73 +133,98 @@ def _verify_qorex(address: str, message: str, signature_pq_b64: str, message_sig
     # Key lookup: REST first, then the precompile fallback. Both are retried
     # once — transient RPC hiccups on the demo egressOtherwise look like an
     # unregistered key to the user.
+    #
+    # The SDK caches positive REST answers per (rest_url, address) for the
+    # life of the worker process. A key rotation therefore verifies against
+    # the OLD key until the cache is dropped — so a signature mismatch
+    # retries once with a fresh read before it is reported as a failure.
     network = get_network()
-    status = None
-    last_exc = None
-    for attempt in range(2):
+
+    def _read_status():
+        status = None
+        for attempt in range(2):
+            try:
+                status = qorsdk.fetch_pqc_status(network.rest_url, address)
+                break
+            except Exception as exc:
+                logger.warning("REST pqc status read failed (%s); retrying", str(exc)[:80])
+        if status is None:
+            try:
+                status = _pqc_status_via_precompile(address)
+            except Exception as exc:
+                logger.exception("precompile pqc status read failed")
+                return None, "could not read the account's key from the chain — try again (transient RPC error; press Connect again)"
+        return status, ""
+
+    def _verify_against(status):
+        if not status.get("registered"):
+            return False, "this account has no ML-DSA-87 key registered — open QoreX and register one first", False
+
+        public_key_b64 = status.get("pubkey") or (status.get("account") or {}).get("public_key")
+        if not public_key_b64:
+            return False, "the registered key could not be read", False
         try:
-            status = qorsdk.fetch_pqc_status(network.rest_url, address)
-            break
-        except Exception as exc:
-            last_exc = exc
-            logger.warning("REST pqc status read failed (%s); retrying", str(exc)[:80])
+            public_key = base64.b64decode(public_key_b64, validate=True)
+        except Exception:
+            try:
+                public_key = base64.b64decode(public_key_b64)
+            except Exception:
+                return False, "malformed key encoding", False
+        if not len(public_key):
+            return False, "malformed key encoding", False
+
+        if message_signature_json:
+            try:
+                from qoresign import message_signature_from_json, verify_message
+
+                sig_obj = message_signature_from_json(message_signature_json)
+                verify_message(network.chain_id, address.lower(), message.encode(), sig_obj, public_key, True)
+            except Exception as exc:
+                return False, f"QoreSign verification failed: {str(exc)[:160]}", True
+            try:
+                bech32_to_hex(address)
+            except Exception:
+                return False, "invalid qor1 address", False
+            return True, "", False
+
+        payload = f"qorechain-msg-v1|{network.chain_id}|{message}".encode()
+        try:
+            # Mobile wallets sometimes send unpadded base64; restore padding.
+            cleaned = (signature_pq_b64 or "").strip()
+            cleaned += "=" * (-len(cleaned) % 4)
+            signature = base64.b64decode(cleaned, validate=True)
+        except Exception:
+            return False, "malformed signature encoding", False
+        try:
+            verified = qorsdk.pqc_verify(public_key, payload, signature)
+        except Exception:
+            verified = False
+        if not verified:
+            return False, "signature does not match the registered key", True
+
+        try:
+            bech32_to_hex(address)  # validates the address shape
+        except Exception:
+            return False, "invalid qor1 address", False
+        return True, "", False
+
+    status, err = _read_status()
     if status is None:
-        try:
-            status = _pqc_status_via_precompile(address)
-        except Exception as exc:
-            logger.exception("precompile pqc status read failed")
-            return False, "could not read the account's key from the chain — try again (transient RPC error; press Connect again)"
-
-    if not status.get("registered"):
-        return False, "this account has no ML-DSA-87 key registered — open QoreX and register one first"
-
-    public_key_b64 = status.get("pubkey") or (status.get("account") or {}).get("public_key")
-    if not public_key_b64:
-        return False, "the registered key could not be read"
+        return False, err
+    ok, reason, retryable = _verify_against(status)
+    if ok or not retryable:
+        return ok, reason
+    # Signature mismatch against a cached answer: the wallet may have rotated
+    # since this worker cached the old key. Drop the cache, re-read live, retry once.
     try:
-        public_key = base64.b64decode(public_key_b64, validate=True)
+        qorsdk.clear_pqc_status_cache()
     except Exception:
-        try:
-            public_key = base64.b64decode(public_key_b64)
-        except Exception:
-            return False, "malformed key encoding"
-    if not len(public_key):
-        return False, "malformed key encoding"
-
-    if message_signature_json:
-        try:
-            from qoresign import message_signature_from_json, verify_message
-
-            sig_obj = message_signature_from_json(message_signature_json)
-            verify_message(network.chain_id, address.lower(), message.encode(), sig_obj, public_key, True)
-        except Exception as exc:
-            return False, f"QoreSign verification failed: {str(exc)[:160]}"
-        try:
-            bech32_to_hex(address)
-        except Exception:
-            return False, "invalid qor1 address"
-        return True, ""
-
-    payload = f"qorechain-msg-v1|{network.chain_id}|{message}".encode()
-    try:
-        # Mobile wallets sometimes send unpadded base64; restore padding.
-        cleaned = (signature_pq_b64 or "").strip()
-        cleaned += "=" * (-len(cleaned) % 4)
-        signature = base64.b64decode(cleaned, validate=True)
-    except Exception:
-        return False, "malformed signature encoding"
-    try:
-        verified = qorsdk.pqc_verify(public_key, payload, signature)
-    except Exception:
-        verified = False
-    if not verified:
-        return False, "signature does not match the registered key"
-
-    try:
-        bech32_to_hex(address)  # validates the address shape
-    except Exception:
-        return False, "invalid qor1 address"
-    return True, ""
+        pass
+    status, err = _read_status()
+    if status is None:
+        return False, err
+    ok, reason, _ = _verify_against(status)
+    return ok, reason
 
 
 def _verify_evm(address: str, message: str, signature_hex: str) -> tuple[bool, str]:
