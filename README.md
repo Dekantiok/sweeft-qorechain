@@ -1,8 +1,17 @@
 # Sweeft
 
-[![Built on QoreChain](https://build.qorechain.io/badge/sweeft.svg)](https://build.qorechain.io/p/sweeft)
+<p align="center">
+  <a href="https://build.qorechain.io/p/sweeft"><img src="https://build.qorechain.io/badge/sweeft.svg" alt="Built on QoreChain"></a>
+</p>
 
-[![CI](https://github.com/Dekantiok/sweeft-qorechain/actions/workflows/ci.yml/badge.svg)](#check-our-claims) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#licence) [![Tests: 227 Foundry + 213 Django](https://img.shields.io/badge/Tests-227%20Foundry%20+%20213%20Django-green)](#check-our-claims) [![Reverify: 223 checks, 0 failed](https://img.shields.io/badge/reverify-223%20passed,%200%20failed-blue)](#check-our-claims) [![QCAI audit: 78/100 MEDIUM](https://img.shields.io/badge/QCAI%20audit-78%2F100%20MEDIUM-orange)](#status-live-v10-on-diana) [![Network: QoreChain Diana testnet, EVM 9800](https://img.shields.io/badge/Network-QoreChain%20Diana%20testnet%20--%20EVM%209800-lightgrey)](#qorechain-testnet-diana)
+<p align="center">
+  <a href="#check-our-claims"><img src="https://github.com/Dekantiok/sweeft-qorechain/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="#licence"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+  <a href="#check-our-claims"><img src="https://img.shields.io/badge/Tests-227%20Foundry%20+%20213%20Django-green" alt="Tests: 227 Foundry + 213 Django"></a>
+  <a href="#check-our-claims"><img src="https://img.shields.io/badge/reverify-223%20passed,%200%20failed-blue" alt="Reverify: 223 checks, 0 failed"></a>
+  <a href="#status-live-v11-on-diana"><img src="https://img.shields.io/badge/QCAI%20audit-78%2F100%20MEDIUM-orange" alt="QCAI audit: 78/100 MEDIUM"></a>
+  <a href="#qorechain-testnet-diana"><img src="https://img.shields.io/badge/Network-QoreChain%20Diana%20testnet%20--%20EVM%209800-lightgrey" alt="Network: QoreChain Diana testnet, EVM 9800"></a>
+</p>
 
 **Securing the whole deal on QoreChain: where you buy/sell, how you pay/get paid, and how items are received/sent — with post-quantum proof at every leg.**
 
@@ -21,6 +30,7 @@ Sweeft is built for a problem ordinary marketplaces don't solve: they show you w
 - **Superseded: v10/v9/v8/v7/v6/v5** — previous live stacks (v10: seller-agent quotes; still settleable there). Full per-version addresses and E2E evidence: `docs/deployments.md`.
 - **Audit scope:** Stage 3 (78/100) v5; Stage 4 (72/100) v6; Stage 5 (72/100) patched v6; Stage 6 (72/100) v8; Stage 7 (78/100, HIGH) v9; **Stage 8 (78/100, MEDIUM) live v10**, audited 28 Nov 2026 (`docs/audit/stage-8/`, mapped in `docs/AUDIT.md`). **v11 is unaudited** — QCAI Stage 9 follows the live native E2E.
 - **Demo data:** the marketplace below is **seeded multi-actor testnet activity** (`tools/seed_marketplace_100.py`), not organic commerce. The app says so on the marketplace page ("Seeded demo — multi-actor testnet activity").
+- **December 2026 hardening (live):** escrows created *inside* deposit-funded purchases are indexed (the indexer synthesizes `EscrowCreated`/`EscrowFunded` from `getEscrow`, with a reconcile pass plus on-demand repair on each escrow page); escrow **release submits directly from the buyer's wallet** over the native lane (no server relayer needed); `/verify/` and `/proof/tx/` decode **native-lane (Cosmos) transactions** and re-run the PQ checks; the AI buyer only offers **chain-active** listings and reports outcomes via popup toasts; the AI-buyer confirm reads through REST with consensus-RPC fallback and survives malformed endpoint config; white-button contrast and the frosted nav were fixed and the stylesheet rebuilt.
 
 ## Try it in 60 seconds
 
@@ -30,7 +40,7 @@ Open these on any running instance (localhost `:8001`, or the Render demo from [
 |---|---|---|
 | 1 | `/proof/tx/0x84faffae2324ba1ec62718a5ea5a35d1010398f039dfbf4266ac49bd06e45139/` | **SEEDED release** (escrow #1, block 10916420): the bare contract-lane transaction plus the replay warning — direct-lane transactions carry no ML-DSA-87 layer; safety comes from the in-contract `pqcVerify` check. The Cosmos lane invokes the same contracts. |
 | 2 | `/proof/escrow/1/` | Live contract state for escrow #1 (**Completed**): buyer/seller, amount, delivered/receipt/attested flags, PQ nonce, and the created/released transaction links. Everything on the page is read live from chain. |
-| 3 | `/verify/` — paste the same hash | Public PQ verification form. Regression-tested with decoded events (`tests/test_verify_page.py::VerifyPageTests::test_verify_page_renders_decoded_events`). |
+| 3 | `/verify/` — paste the same hash, or any bare native-lane hash | Public PQ verification form (EVM and native Cosmos lanes). Regression-tested with decoded events (`tests/test_verify_page.py::VerifyPageTests::test_verify_page_renders_decoded_events`; native lane in `tests/test_verify_native.py`). |
 | 4 | `/drill/` | Independent attack drill: 3 attack classes (wrong ML-DSA-87 key, tampered amount, non-carrier attestation) and their on-chain refusals (status 0), keeper log 2026-11-23. Try to replay the released signature yourself — the page explains why it fails. |
 
 > [!NOTE]
@@ -58,7 +68,7 @@ What is deliberately **not** in this table: external user counts (there are none
 
 ## Screens
 
-All screenshots are of the local app (Django dev server on `127.0.0.1:8001`), taken 29 Nov 2026 with Playwright from an anonymous browser (no wallet connected). The script lives at `/tmp/opencode/sweeft-screens.mjs` on the dev machine; rerun it against any instance to reproduce. Screenshot captions quote the hero copy of the current template — if the hero changed, re-capture before trusting the compare.
+All screenshots are of the local app (Django dev server on `127.0.0.1:8001`), taken 29 Nov 2026 with Playwright from an anonymous browser (no wallet connected). The script lives at `/tmp/opencode/sweeft-screens.mjs` on the dev machine; rerun it against any instance to reproduce. Screenshot captions quote the hero copy of the current template — if the hero changed, re-capture before trusting the compare. Shots predate the December UI fixes (white-button contrast, frosted nav, buyer toasts, "Receipt (tx proof)" link).
 
 | | |
 |---|---|
@@ -76,9 +86,9 @@ All screenshots are of the local app (Django dev server on `127.0.0.1:8001`), ta
 One deal, three secured legs — venue, payment, delivery — plus a backstop when it breaks:
 
 1. **Venue (where).** AI searches listings and negotiates against the seller floor; the seller's agent (`SellerAgentMandate` — floor/target/strategy, auto-accept) counters inside a band without leaking the floor, and the seller signs a discounted ML-DSA-87 quote (`sweeft-quote-v1`, per-(listing,buyer) nonce, expiry, price ≤ asking). The buyer sets an AI budget (per-tx + daily cap) and optionally enables **Autopilot** — the AI can only draft or, with Autopilot opted in, submit a pre-signed release inside the budget. The wallet still signs (no signature, no movement).
-3. **Payment + delivery (how you pay/get paid; how items move).** **Buyer** funds the escrow; the seller ships. A **carrier** signs a domain-separated `sweeft-carrier-v2` delivery attestation and a **verifier** signs `sweeft-verifier-v1` evidence — both ML-DSA-87, verified on-chain against chain-registered keys (`pqcKeyStatus` → `pqcVerify`).
-4. **Backstop (when it breaks).** **Disputes** draw a random staked panel from a committed future-block seed; either party can appeal to a larger 5-resolver panel.
-5. **Settlement** is PQ-authorized: the buyer's ML-DSA-87 release signature is checked by `pqcVerify`; funds are credited (2% fee, 70% treasury / 30% dispute pool) and withdrawn via `withdrawCredits`.
+2. **Payment + delivery (how you pay/get paid; how items move).** **Buyer** funds the escrow; the seller ships. A **carrier** signs a domain-separated `sweeft-carrier-v2` delivery attestation and a **verifier** signs `sweeft-verifier-v1` evidence — both ML-DSA-87, verified on-chain against chain-registered keys (`pqcKeyStatus` → `pqcVerify`).
+3. **Backstop (when it breaks).** **Disputes** draw a random staked panel from a committed future-block seed; either party can appeal to a larger 5-resolver panel.
+4. **Settlement** is PQ-authorized: the buyer's ML-DSA-87 release signature is checked by `pqcVerify`; funds are credited (2% fee, 70% treasury / 30% dispute pool) and withdrawn via `withdrawCredits`. The buyer submits `release()` directly from their wallet over the native lane — no server relayer in the path.
 
 Verify any transaction live at `/proof/tx/<hash>/` (no mocks). Attack reproduction: `tools/qday_attack_demo.py` (5 LIVE Diana eth_call attacks + 1 local Django mandate test; Foundry local sims in `contracts/test/SweeftQDayAttacks.t.sol`).
 
@@ -112,11 +122,11 @@ Components by leg: **venue** (Sweeft Market, Sweeft AI), **payment** (Sweeft Vau
 | **Sweeft Vault** | Escrow with PQ-gated release, 2% fee on release, carrier attestation | v5: deadline bounds, per-escrow nonce, fee/treasury snapshots, M-of-N verifier threshold, pull-payment fallback; v11 adds `fundFromDeposit` for native funding |
 | **Sweeft Oracle** | Fulfilment evidence + verifier attestations | DAO-governed verifiers with a configurable M-of-N threshold |
 | **Sweeft Cred** | Reputation from verified outcomes only | scoring live from indexed completions |
-| **Sweeft AI** | Natural-language commerce, mandate-capped autonomous buying (Meta Model API) | chat wired; mandate enforced in code (per-tx + daily); Autopilot proven on testnet; seller-agent negotiation (floor/target auto-accept) verified on-chain |
+| **Sweeft AI** | Natural-language commerce, mandate-capped autonomous buying (Meta Model API) | chat wired; mandate enforced in code (per-tx + daily); Autopilot proven on testnet; seller-agent negotiation (floor/target auto-accept) verified on-chain; buyer picker serves chain-active listings only, with popup-toast outcomes |
 | **Sweeft DAO** | Proposal registry; governs verifiers, fees and dispute parameters | v6 live: stake-weighted votes (QOR escrowed per vote, locked until final), bounded voting periods, (target,selector) allowlist, stake quorum (0.03 QOR, 0.05 critical for self-governance), 2-day timelock, proposer bond, guardian veto during the timelock, cancel/expire; owns registry/vault/board; v11 adds deposit-funded `proposeFromDeposit` / `castVoteFromDeposit` |
 | **Dispute Board** | Staked resolver panels | v6 live: random panel drawn from the staked pool (20 QOR + 100% of escrow), non-voter slashing, raiser bond, fixed resolver fee from the bond for either outcome, real appeal to a 5-resolver panel (3-of-5) that can overturn and slash the first panel, proof-based permissionless expiry; v11 adds `bindDeposit` + `stakeFromDeposit` / `openDisputeFromDeposit` / `appealFromDeposit` so all funding works natively |
 | **Logistics** | Verified physical delivery (carrier ML-DSA signatures on-chain) + digital goods | carrier attestation bound to (escrow, carrier, status, nonce); DELIVERED-only fulfilment; Demo Carrier is simulated |
-| **Native lane (v11, the only browser path)** | Hybrid-signed `MsgCrossVMCall` execution (Cosmos lane invokes the same contracts). v11 split-fund: payable native calls are disabled by the chain ("cannot transfer funds") so user money moves over the **native bank lane** into per-user deposit vaults, then binds into master ledgers — all non-payable wallet calls | `integrations/qorechain/native_relayer.py`, per-user deposit vaults (`SweeftDepositVault.sol`); every browser action runs natively via `SweeftWallet.sendNativeBySpec` / `sendNativeBankSend` (`signAndBroadcast`), the indexer synthesizes projections from native calls (`sync_native` command) |
+| **Native lane (v11, the only browser path)** | Hybrid-signed `MsgCrossVMCall` execution (Cosmos lane invokes the same contracts). v11 split-fund: payable native calls are disabled by the chain ("cannot transfer funds") so user money moves over the **native bank lane** into per-user deposit vaults, then binds into master ledgers — all non-payable wallet calls | `integrations/qorechain/native_relayer.py`, per-user deposit vaults (`SweeftDepositVault.sol`); every browser action runs natively via `SweeftWallet.sendNativeBySpec` / `sendNativeBankSend` (`signAndBroadcast`); the indexer synthesizes projections from native calls (`sync_native` command), including escrows created inside deposit-funded purchases |
 
 ## Deployment: v11 (live) — contracts and role addresses
 
@@ -145,6 +155,7 @@ History (v10 → v5) with full per-version addresses, wiring checks and E2E tabl
 |---|---|---|
 | Discounted quote settlement (v10): listing #2 settled at 0.05 vs 0.06 asking via seller-signed ML-DSA-87 quote | `0xb1ddf102d2bc65061ecfb231ce5fa3e1a023608c0c7b05c0b302a28a3aa6345b` | `/proof/tx/0xb1dd…/` on any instance; `docs/deployments.md` v10 section |
 | Live demo settlements (Render + local, Nov 30): listing #81 at 0.059238 QOR, listing #27 at 0.119107 QOR, both seller-ML-DSA-87 quote signatures re-verified by `/verify/` | `0x9d49e2b2a47fff345660caaebd9ac1d959cfe46b419e41cd8323dc252255fc54` (Render), `0xa74ee87627f558578b1577308e7fa212398d00bb1f62fc23d1142db43b442420` (local) | `/verify/?tx=…` shows kind `purchase_with_quote` with `seller_ml_dsa_quote_signature: True` |
+| Native-lane purchase verification (Dec 1): a `purchaseFromDeposit` Cosmos tx decodes to kind, listing and sold-state with live PQ checks | `35d72ddbb83ac223a83c68c11f63c9f2423ac3623b89a43e6218246286e2dd39` (bare native hash) | `/verify/?tx=35d72ddb…` shows lane `native`, kind `purchase_from_deposit`, `listing_sold_on_chain: True` |
 | v9 PQ-gated releases (escrows #0/#1, seller credited 0.098 QOR, Completed) | `0xd24afb1680f59de25bc22a0385bbd32d98f57d5838be35863f7e7dd6149118a8`, `0x0320db17d37d8f446e2d4a9ecc47c7fb885a011b8e42b2732ed95d2ec38f3617` | `/proof/tx/0xd24a…/`; `tools/e2e_marketplace.py` against v9 vault `0x21b8…862ce` |
 | Wrong-key / tampered-amount releases refused (status 0) | `0xafde26a0345a35f26a9d231b289682a0069ead63465efd900f22b04394956361`, `0x10e2fb73ea43e311bb7ed67391a2a5bb7fbee7a6380788ac0c9e695526a16825` | `tools/e2e_attack.py`; Foundry sims in `contracts/test/SweeftQDayAttacks.t.sol` |
 | Non-carrier carrier attestation refused (status 0) | `0x531f3ba7561f669e0480f7124cebbe5a41425a998282e48d4618eb8cd92d0a66` | `/drill/` (explorer link); keeper log `docs/proofs/keeper-2026-11-23.md` |
