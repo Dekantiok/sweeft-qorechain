@@ -79,7 +79,15 @@ def _tier_for(payload: dict) -> dict:
 def tx_proof(request, tx_hash: str):
     """Decode any transaction (native or EVM) into a human proof."""
     network = get_network()
-    cosmos = _cosmos_tx(tx_hash)
+    clean = (tx_hash or "").strip()
+    bare = clean[2:] if clean.lower().startswith("0x") else clean
+    # Native hashes arrive bare (often lowercased by the confirm step);
+    # try the exact form first, then case variants the gateway may want.
+    cosmos = _cosmos_tx(bare)
+    if cosmos is None and bare != bare.upper():
+        cosmos = _cosmos_tx(bare.upper())
+    if cosmos is None and bare != bare.lower():
+        cosmos = _cosmos_tx(bare.lower())
 
     evm = None
     evm_error = None
@@ -87,21 +95,22 @@ def tx_proof(request, tx_hash: str):
         from web3 import Web3
 
         w3 = Web3(Web3.HTTPProvider(network.evm_rpc_url))
-        evm = _evm_tx(w3, tx_hash)
+        evm = _evm_tx(w3, "0x" + bare)
 
     tier_info = _tier_for(cosmos) if cosmos else None
 
     # Link to a Sweeft escrow if this tx is in our projection.
     # (OR filters, not .union(): SQLite rejects ORDER BY inside compound
     # subqueries, which is how the Postgres-tested union exploded in prod.)
+    # The 0x prefix (EVM copy-paste) never matches stored native hashes.
     from django.db.models import Q
 
     escrow = (
         Escrow.objects.filter(
-            Q(create_tx__iexact=tx_hash)
-            | Q(fund_tx__iexact=tx_hash)
-            | Q(release_tx__iexact=tx_hash)
-            | Q(refund_tx__iexact=tx_hash)
+            Q(create_tx__iexact=bare)
+            | Q(fund_tx__iexact=bare)
+            | Q(release_tx__iexact=bare)
+            | Q(refund_tx__iexact=bare)
         )
         .select_related("order", "order__listing", "buyer", "seller")
         .first()

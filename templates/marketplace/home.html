@@ -349,8 +349,8 @@
             void broadcastSync();
             toast("Purchase signed (" + funding.spendTx.slice(0, 20) + "…) — verifying on-chain…", "info");
             var done = await buyerJson("/api/ai/ai-buyer/confirm/", { action_id: data.action_id, tx_hash: funding.spendTx });
-            buyerStatus.innerHTML = "Bought. Receipt: <a class='underline' href='" + done.proof_url + "'>tx proof</a> · <a class='underline' href='" + done.verify_url + "'>PQ verify</a>";
-            toast("Bought. Tap Receipt for the tx proof.", "ok");
+            buyerStatus.innerHTML = "Bought. <a class='underline' href='" + done.proof_url + "'>Receipt (tx proof)</a> · <a class='underline' href='" + done.verify_url + "'>PQ verify</a>";
+            toast("Bought. Tap 'Receipt (tx proof)' for the on-chain receipt.", "ok");
         } catch (err) {
             buyerStatus.textContent = "Purchase did not complete: " + (err.message || err);
             toast("Purchase did not complete: " + (err.message || err), "error");
