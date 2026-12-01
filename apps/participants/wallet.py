@@ -19,8 +19,10 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
 import secrets
 import time
+from datetime import datetime
 
 import requests
 from django.http import JsonResponse
@@ -34,6 +36,14 @@ SESSION_KEY = "wallet_account"
 
 #: Challenges are single-use and short-lived.
 CHALLENGE_TTL_SECONDS = 300
+
+#: A login can also be proven by a tiny on-chain self-transfer. This is the
+#: only signing path current QoreX builds expose to a dApp (`signAndBroadcast`);
+#: their `signArbitrary` keeps signing with the pre-rotation key, so a wallet
+#: that rotates its ML-DSA-87 key can never log in through a message signature.
+LOGIN_TX_MEMO_PREFIX = "sweeft-login:"
+LOGIN_TX_AMOUNT_UQOR = "1"
+LOGIN_TX_MAX_AGE_SECONDS = 900
 
 
 def current_wallet(request) -> dict | None:
@@ -66,8 +76,155 @@ def challenge(request):
         "address": address.lower(),
         "issued_at": issued,
         "domain": domain,
+        "nonce": nonce,
     }
     return JsonResponse({"message": message, "nonce": nonce, "chain_id": network.chain_id, "expires_in": CHALLENGE_TTL_SECONDS})
+
+
+@require_POST
+def login_tx(request):
+    """Prepare the on-chain login proof for the current challenge.
+
+    QoreX current builds refuse `signArbitrary` (and its implementation keeps
+    using the pre-rotation key after a PQ rotation), so a message signature is
+    not a usable login proof. `signAndBroadcast` *is* the supported path and
+    signs with the wallet's active key. This endpoint prepares a one-uqor
+    self-transfer carrying the challenge nonce in its memo; the wallet signs
+    it, the chain verifies the hybrid ML-DSA-87 layer, and `verify` checks the
+    committed transaction. The one uqor returns to the same account; only the
+    network fee is spent.
+    """
+    stored = request.session.get("wallet_challenge") or {}
+    address = (stored.get("address") or "").strip()
+    nonce = (stored.get("nonce") or "").strip()
+    issued_at = stored.get("issued_at")
+    if not address or not nonce or not issued_at:
+        return JsonResponse({"error": "no login challenge — press connect again"}, status=400)
+    if not address.startswith("qor1"):
+        return JsonResponse({"error": "the on-chain login proof needs a qor1 account"}, status=400)
+    if (time.time() - float(issued_at)) > CHALLENGE_TTL_SECONDS:
+        request.session.pop("wallet_challenge", None)
+        return JsonResponse({"error": "challenge expired — press connect again"}, status=400)
+
+    from qorsdk import messages as qormsg
+
+    send_msg = qormsg.bank.send(
+        from_address=address,
+        to_address=address,
+        amount=[{"denom": "uqor", "amount": LOGIN_TX_AMOUNT_UQOR}],
+    )
+    value_b64 = base64.b64encode(send_msg.value.SerializeToString()).decode()
+    return JsonResponse(
+        {
+            "chain_id": get_network().chain_id,
+            "messages": [{"typeUrl": send_msg.type_url, "value": value_b64}],
+            "memo": f"{LOGIN_TX_MEMO_PREFIX}{nonce}",
+            "gasLimit": 200_000,
+            "amount_uqor": LOGIN_TX_AMOUNT_UQOR,
+            "fee_hint_uqor": "30000",
+        }
+    )
+
+
+class _ChainReadError(RuntimeError):
+    """The login transaction could not be read; safe to retry."""
+
+
+def _fetch_login_tx(tx_hash: str) -> dict | None:
+    """Read one committed transaction by native hash (None when not found)."""
+    network = get_network()
+    url = f"{network.rest_url.rstrip('/')}/cosmos/tx/v1beta1/txs/{tx_hash}"
+    last: Exception | None = None
+    for _ in range(2):
+        try:
+            response = requests.get(url, timeout=20, headers={"Accept": "application/json"})
+            if response.status_code == 404:
+                return None
+            response.raise_for_status()
+            return response.json()
+        except Exception as exc:  # network hiccup, 5xx, malformed JSON
+            last = exc
+    raise _ChainReadError(str(last)[:160])
+
+
+def _parse_chain_time(value: str) -> float | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _verify_login_tx(
+    address: str, tx_hash: str, nonce: str, issued_at: float
+) -> tuple[bool, str, bool]:
+    """Check a committed self-transfer that carries the login nonce.
+
+    Returns ``(ok, reason, retryable)``. A transaction is accepted only when
+    the chain committed it successfully, it is fresh, its memo is exactly this
+    challenge, and it is a one-uqor bank send from the challenged account back
+    to itself. The chain has already verified the hybrid signature (including
+    the ML-DSA-87 layer), so a successful, correctly-memoed self-send proves
+    possession of the wallet's *current* registered key.
+    """
+    if not re.fullmatch(r"[0-9A-Fa-f]{64}", tx_hash or ""):
+        return False, "the wallet did not return a valid transaction hash", False
+    if not nonce:
+        return False, "this challenge has no nonce — press connect again", False
+
+    try:
+        data = _fetch_login_tx(tx_hash)
+    except _ChainReadError:
+        return False, "could not read the login transaction from the chain — try again", True
+    if not data:
+        return False, "the login transaction is not on-chain yet — try again in a moment", True
+
+    tx = data.get("tx") or {}
+    response = data.get("tx_response") or {}
+    if (response.get("txhash") or "").upper() != tx_hash.upper():
+        return False, "the chain returned a different transaction", False
+    try:
+        code = int(response.get("code"))
+    except (TypeError, ValueError):
+        code = None
+    if code != 0:
+        return False, (
+            f"the login transaction was rejected on-chain (code {code}) — "
+            "the network fee was spent, but the 1 uqor returned to your account"
+        ), False
+
+    committed_at = _parse_chain_time(response.get("timestamp"))
+    now = time.time()
+    if committed_at is None:
+        return False, "the chain did not report when the login transaction committed", True
+    if committed_at < float(issued_at) - 120:
+        return False, "the login transaction predates this challenge — press connect again", False
+    if committed_at > now + 120 or (now - committed_at) > LOGIN_TX_MAX_AGE_SECONDS:
+        return False, "the login transaction is too old — press connect again", False
+
+    body = tx.get("body") or {}
+    if body.get("memo") != f"{LOGIN_TX_MEMO_PREFIX}{nonce}":
+        return False, "the login transaction does not carry this challenge", False
+
+    messages = body.get("messages") or []
+    if len(messages) != 1:
+        return False, "the login transaction must contain exactly one message", False
+    message = messages[0]
+    if message.get("@type") != "/cosmos.bank.v1beta1.MsgSend":
+        return False, "the login transaction is not a bank transfer", False
+    if (message.get("from_address") or "").lower() != address.lower():
+        return False, "the login transaction came from a different account", False
+    if (message.get("to_address") or "").lower() != address.lower():
+        return False, "the login transaction must be a self-transfer", False
+    amounts = message.get("amount") or []
+    if (
+        len(amounts) != 1
+        or amounts[0].get("denom") != "uqor"
+        or str(amounts[0].get("amount")) != LOGIN_TX_AMOUNT_UQOR
+    ):
+        return False, "the login transaction amount must be exactly 1 uqor", False
+    return True, "", False
 
 
 def _pqc_status_via_precompile(address: str) -> dict:
@@ -276,7 +433,15 @@ def verify(request):
         request.session.pop("wallet_challenge", None)
         return JsonResponse({"error": "challenge expired — press connect again"}, status=400)
 
-    if method == "qorex":
+    retryable = False
+    if method == "qorex_tx":
+        ok, reason, retryable = _verify_login_tx(
+            address,
+            str(payload.get("tx_hash") or "").strip(),
+            str(stored.get("nonce") or ""),
+            float(issued_at),
+        )
+    elif method == "qorex":
         full_sig = payload.get("message_signature") or payload.get("signature_json")
         if full_sig is not None and not isinstance(full_sig, str):
             full_sig = json.dumps(full_sig)
@@ -287,6 +452,12 @@ def verify(request):
         ok, reason = False, "unknown method"
 
     if not ok:
+        logger.warning("wallet verify failed (%s) for %s: %s", method, address, reason)
+        # A chain read that failed is not the user's fault: keep the challenge
+        # so a successful transaction can be checked again without paying a
+        # second network fee.
+        if retryable:
+            return JsonResponse({"error": reason, "retryable": True}, status=503)
         # Do not leave a usable challenge behind on a failed attempt.
         request.session.pop("wallet_challenge", None)
         return JsonResponse({"error": reason}, status=401)

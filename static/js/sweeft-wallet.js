@@ -165,6 +165,9 @@
         optionsOpen = false;
         const el = document.getElementById("wallet-modal");
         if (el) el.style.display = "none";
+        // A closed modal means the user is done with the last attempt; do not
+        // resurrect its error on the next page load.
+        clearConnectNote();
     }
 
     // ------------------------------------------------------------------
@@ -181,80 +184,171 @@
         return qorexNative();
     }
 
+    // Persist the connect step across a page reload. QoreX used to reload the
+    // tab while connecting, which lost every error; now the next page says
+    // exactly where the flow stopped instead of silently starting over.
+    const CONNECT_KEY = "sweeft-connect-state";
+
+    function noteConnect(step, extra) {
+        try {
+            const info = Object.assign({ t: Date.now(), step, pending: true }, extra || {});
+            sessionStorage.setItem(CONNECT_KEY, JSON.stringify(info));
+        } catch (e) {
+            /* storage unavailable */
+        }
+    }
+
+    function clearConnectNote() {
+        try {
+            sessionStorage.removeItem(CONNECT_KEY);
+        } catch (e) {
+            /* storage unavailable */
+        }
+    }
+
+    function escapeHtml(value) {
+        return String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+        }[c]));
+    }
+
+    function qorexNetworkSteps(errText) {
+        return (
+            `<span style="color:#fda4af">QoreX cannot use Diana: ${escapeHtml(errText)}</span>` +
+            "<br><br><span style='color:#e2e8f0'>Do this now:</span>" +
+            "<br>1. Click the QoreX extension icon in Chrome" +
+            "<br>2. Open the network selector and choose <b>Testnet (Diana)</b> (Settings → tap version 7 times for developer mode)" +
+            "<br>3. If Diana is missing: QoreX → Settings → Networks → enable Testnet" +
+            "<br>4. Unlock the wallet, then press Connect again." +
+            "<br><br><span style='color:#64748b'>Phone? Use “Scan with phone” above instead — it runs in your phone browser.</span>"
+        );
+    }
+
     async function connectQorex() {
         const native = await waitForQorex();
         if (!native) {
             status("QoreX not detected — install the QoreX extension, then press Connect again.");
             return;
         }
-        let step = "enable";
+        let step = "connect";
+        const remember = (s) => {
+            step = s;
+            noteConnect(s);
+        };
         try {
-            status("Waiting for QoreX…");
+            remember("read account");
+            status("Connecting to QoreX…");
+            let key;
             try {
-                await native.enable("qorechain-diana");
-            } catch (enableErr) {
-                // The extension often cannot switch networks programmatically.
-                // Surface exact manual steps instead of a dead end.
-                status(
-                    `<span style="color:#fda4af">QoreX cannot select Diana automatically: ${enableErr.message || enableErr}</span>` +
-                    "<br><br><span style='color:#e2e8f0'>Do this now:</span>" +
-                    "<br>1. Click the QoreX extension icon in Chrome" +
-                    "<br>2. Open the network selector and choose <b>Testnet (Diana)</b> (Settings → tap version 7 times for developer mode)" +
-                    "<br>3. If Diana is missing: QoreX → Settings → Networks → enable Testnet" +
-                    "<br>4. Unlock the wallet, then press Connect again." +
-                    "<br><br><span style='color:#64748b'>Phone? Use “Scan with phone” above instead — it runs in your phone browser.</span>"
-                );
-                return;
+                // getKey connects the site first if needed, and QoreX 0.4.5+
+                // opens its unlock window from here. A separate enable() is an
+                // extra round trip — and used to reload the tab mid-connect.
+                key = await native.getKey("qorechain-diana");
+            } catch (keyErr) {
+                const keyMessage = String((keyErr && keyErr.message) || keyErr);
+                if (/wallet is locked/i.test(keyMessage)) {
+                    remember("unlock");
+                    status("Unlock QoreX to continue…");
+                    await native.enable("qorechain-diana");
+                    key = await native.getKey("qorechain-diana");
+                } else if (/does not match the active network|unsupported chain/i.test(keyMessage)) {
+                    status(qorexNetworkSteps(keyMessage));
+                    return;
+                } else {
+                    throw keyErr;
+                }
             }
-            step = "getKey";
-            const { bech32Address } = await native.getKey("qorechain-diana");
+            const bech32Address = key && typeof key.bech32Address === "string" ? key.bech32Address.trim() : "";
+            if (!/^qor1[0-9a-z]{20,}$/.test(bech32Address)) {
+                throw new Error("QoreX did not return a valid qor1 account");
+            }
 
-            status("Approve the login message in QoreX…");
-            step = "challenge";
+            remember("challenge");
+            status("Preparing your login challenge…");
             const challenge = await fetch(
                 `/api/wallet/challenge/?address=${encodeURIComponent(bech32Address)}`,
                 { headers: { Accept: "application/json" } }
             ).then((r) => r.json());
+            if (challenge.error) throw new Error(challenge.error);
 
-            step = "sign";
-            const signature = await native.signArbitrary("qorechain-diana", bech32Address, challenge.message);
-            const pqB64 = signature && signature.pq && signature.pq.signature;
-            if (!pqB64) throw new Error("QoreX returned no ML-DSA-87 signature part");
+            if (typeof native.signAndBroadcast === "function") {
+                // Current QoreX builds only expose signAndBroadcast to dApps.
+                // More importantly, signArbitrary keeps using the key the
+                // wallet had before a PQ rotation, so a rotated account can
+                // never log in through a message signature. A tiny self-send
+                // is signed with the active key and checked by the chain, so
+                // it proves exactly the key that purchases will use.
+                remember("prepare on-chain proof");
+                status("Preparing your on-chain login proof…");
+                const prepared = await jsonPost("/api/wallet/login-tx/", {});
+                if (prepared.error) throw new Error(prepared.error);
 
-            status("Verifying against your registered post-quantum key…");
-            const result = await jsonPost("/api/wallet/verify/", {
-                method: "qorex",
-                address: bech32Address,
-                message: challenge.message,
-                signature_pq_b64: pqB64,
-                message_signature: JSON.stringify(signature),
-            });
-            if (result.error) throw new Error(result.error);
+                const fee = prepared.fee_hint_uqor
+                    ? (Number(prepared.fee_hint_uqor) / 1e6).toFixed(3).replace(/0+$/, "").replace(/\.$/, "")
+                    : "";
+                remember("approve on-chain proof");
+                status(
+                    "Approve the 1 uqor self-transfer in QoreX." +
+                    "<br><span style='color:#94a3b8'>It returns to your own account; only the network fee" +
+                    (fee ? ` (~${fee} QOR)` : "") +
+                    " is spent. This proves your current ML-DSA-87 key on-chain.</span>"
+                );
+                let result;
+                try {
+                    result = await native.signAndBroadcast({
+                        chainId: prepared.chain_id,
+                        messages: prepared.messages,
+                        memo: prepared.memo || "",
+                        gasLimit: prepared.gasLimit,
+                    });
+                } catch (txErr) {
+                    throw new Error(`QoreX signAndBroadcast: ${(txErr && txErr.message) || txErr}`);
+                }
+                const txHash = extractTxHash(result, "login");
 
+                remember("verify on-chain proof");
+                status("Checking the login transaction on-chain…");
+                const verified = await jsonPost("/api/wallet/verify/", {
+                    method: "qorex_tx",
+                    address: bech32Address,
+                    message: challenge.message,
+                    tx_hash: txHash,
+                });
+                if (verified.error) throw new Error(verified.error);
+            } else {
+                // Older builds: message signature. It only verifies while the
+                // wallet still signs with the key registered on-chain.
+                remember("approve login message");
+                status("Approve the login message in QoreX…");
+                const signature = await native.signArbitrary("qorechain-diana", bech32Address, challenge.message);
+                const pqB64 = signature && signature.pq && signature.pq.signature;
+                if (!pqB64) throw new Error("QoreX returned no ML-DSA-87 signature part");
+
+                remember("verify login message");
+                status("Verifying against your registered post-quantum key…");
+                const result = await jsonPost("/api/wallet/verify/", {
+                    method: "qorex",
+                    address: bech32Address,
+                    message: challenge.message,
+                    signature_pq_b64: pqB64,
+                    message_signature: JSON.stringify(signature),
+                });
+                if (result.error) throw new Error(result.error);
+            }
+
+            clearConnectNote();
             status("Connected — reloading…");
             window.location.reload();
         } catch (err) {
             const message = String((err && err.message) || err);
-            // A locked wallet refuses signing but answers
-            // connect — call enable() to open the unlock screen, then retry.
-            if (/wallet is locked/i.test(message) && !connectQorex._retried) {
-                connectQorex._retried = true;
-                try {
-                    await native.enable("qorechain-diana");
-                    return connectQorex();
-                } catch (e) {
-                    connectQorex._retried = false;
-                    /* fall through to the error below */
-                }
-            }
-            connectQorex._retried = false;
+            noteConnect(step, { pending: false, error: message });
             const hint = qorexNetworkHint(message);
             const checklist =
                 "<br><br><span style='color:#64748b'>Checklist: (1) QoreX extension installed and unlocked " +
                 "(2) Network switched to Diana testnet in QoreX (3) ML-DSA-87 key registered + proven " +
                 "(4) Approve the popup in QoreX. Phone has no extension? Use “Scan with phone” above.</span>";
             status(
-                `<span style="color:#fda4af">QoreX (${step}): ${message}</span>` +
+                `<span style="color:#fda4af">QoreX (${escapeHtml(step)}): ${escapeHtml(message)}</span>` +
                     (hint ? `<br><br><span style="color:#e2e8f0">${hint}</span>` : "") + checklist
             );
         }
@@ -506,6 +600,45 @@ async function sendNativeBankSend(toQor, amountUqor, opts = {}) {
             /* clipboard unavailable */
         }
     }
+
+    // If the tab reloaded while connecting, say where the flow stopped instead
+    // of silently presenting a fresh Connect button.
+    (function resumeConnectNotice() {
+        let info = null;
+        try {
+            const raw = sessionStorage.getItem(CONNECT_KEY);
+            if (!raw) return;
+            info = JSON.parse(raw);
+        } catch (e) {
+            return;
+        }
+        if (!info || !info.t || Date.now() - info.t > 120000) {
+            clearConnectNote();
+            return;
+        }
+        if (window.SWEEFT_WALLET_ADDRESS) {
+            clearConnectNote();
+            return;
+        }
+        if (info.pending) {
+            info.pending = false;
+            info.error = "the page reloaded before the login finished";
+            info.t = Date.now();
+            try {
+                sessionStorage.setItem(CONNECT_KEY, JSON.stringify(info));
+            } catch (e) {
+                /* storage unavailable */
+            }
+        }
+        window.setTimeout(() => {
+            openModal();
+            status(
+                `<span style="color:#fda4af">Last connect stopped at “${escapeHtml(info.step || "unknown")}”: ` +
+                `${escapeHtml(info.error || "no error recorded")}</span>` +
+                "<br><br><span style='color:#64748b'>Press Connect to try again.</span>"
+            );
+        }, 250);
+    })();
 
     window.SweeftWallet = {
         openModal,

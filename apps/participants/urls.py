@@ -7,6 +7,7 @@ app_name = "participants"
 urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
     path("api/wallet/challenge/", wallet.challenge, name="wallet_challenge"),
+    path("api/wallet/login-tx/", wallet.login_tx, name="wallet_login_tx"),
     path("api/wallet/verify/", wallet.verify, name="wallet_verify"),
     path("api/wallet/logout/", wallet.logout, name="wallet_logout"),
     path("api/wallet/convert/", wallet.address_convert, name="wallet_convert"),
