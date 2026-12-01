@@ -44,6 +44,29 @@ DAO2 (v11) deployed as `0xE1821AC3AdEf96eF75B7C9d047b8D641838981B4`
 Ownership handover into the DAO was **not** run for this staging deploy
 (stack stays deployer-owned); audit Stage 9 follows.
 
+### Wallet login after PQ rotation (1 Dec 2026)
+
+QoreX's `signArbitrary` keeps signing with the pre-rotation key (and current
+builds refuse it), so a wallet that rotated its ML-DSA-87 key could not log in:
+the server correctly rejected `PQ_SIGNATURE_INVALID` against the new chain key.
+Login now proves possession with a 1-uqor self-transfer carrying the one-time
+challenge nonce in the memo (`sweeft-login:<nonce>`), signed through
+`signAndBroadcast` — the path current QoreX builds expose and that signs with
+the active key. The server accepts the proof only when the committed tx is
+successful, fresh, memo-matched, and exactly a one-uqor self-send from the
+challenged account; the chain validates the hybrid secp256k1 + ML-DSA-87 layer.
+The 1 uqor returns to the same account; the cost is the network fee
+(~30,000 uqor). The tx is read through REST first and the consensus RPC
+`tx_search` second, because the app host could not reach the REST gateway
+while the transaction was committed and readable elsewhere.
+
+**Live evidence (Render, 1 Dec 2026):** tx
+`F6FEC2DCB424B0CAFE9FFC8263409F3C733245F7905CE94F13367BF86E3A6990`
+(code 0, memo `sweeft-login:c8ded6df…`) → `/api/wallet/verify/` returned
+`200 {"ok": true, "method": "qorex_tx"}` and the session header showed the
+connected account. Earlier rotation txs `AD9088BF…` and `50B0092B…` moved the
+account's registered key to `0a59dec2…` with `possession_proven: true`.
+
 ## v10 — seller-agent quotes (live; deployed 28 November 2026)
 
 Adds Phase 3 seller-agent negotiation: `purchaseWithQuote` in
