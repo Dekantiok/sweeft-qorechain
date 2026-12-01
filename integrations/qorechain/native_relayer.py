@@ -40,7 +40,12 @@ from qorsdk.rest import RestClient
 from qorsdk.sign_eth import sign_classical_eth, sign_hybrid_eth
 from qorsdk.tx import broadcast, hybrid_sign_and_broadcast
 
-REST_URL = os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host").strip().strip("\r").strip()
+from integrations.qorechain.client import sanitize_url
+
+REST_URL = sanitize_url(
+    os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host"),
+    "https://api-testnet.qore.host",
+)
 CHAIN_ID = os.getenv("QORECHAIN_CHAIN_ID", "qorechain-diana").strip().strip("\r").strip()
 
 # 1 QOR = 10^18 wei = 10^6 uqor.

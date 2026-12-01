@@ -9,12 +9,16 @@ signs for users).
 from __future__ import annotations
 
 import functools
+import logging
 import os
+import re
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -68,16 +72,46 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+_URL_RE = re.compile(r"https?://[^\s,;\"'<>]+")
+
+
+def sanitize_url(value: str | None, default: str = "") -> str:
+    """Return the first URL in ``value``, guarding against pasted-var junk.
+
+    A dashboard field occasionally ends up holding two assignments (e.g.
+    ``https://api-testnet.qore.host, QORECHAIN_EVM_RPC_URL = https://…``);
+    ``requests`` then fails with ``Failed to parse: Host … contains invalid
+    character ' '``. Take the first URL token so one bad field cannot take
+    down every chain read; clean values pass through untouched.
+    """
+    text = (value or "").strip()
+    if not text:
+        return default
+    if " " in text or "," in text or ";" in text:
+        match = _URL_RE.search(text)
+        if match:
+            clean = match.group(0).rstrip(",;)")
+            if clean != text:
+                logger.warning("QoreChain URL had extra text; using %s", clean)
+            return clean
+    return text
+
+
+def _env_url(name: str, default: str) -> str:
+    """Read a URL env var, tolerating a second assignment pasted into it."""
+    return sanitize_url(_env_text(name, default), default)
+
+
 def get_network() -> QoreChainNetwork:
     """Return the configured QoreChain network (testnet by default)."""
     return QoreChainNetwork(
         network=_env_text("QORECHAIN_NETWORK", "testnet"),
         chain_id=_env_text("QORECHAIN_CHAIN_ID", "qorechain-diana"),
         evm_chain_id=_env_int("QORECHAIN_EVM_CHAIN_ID", 9800),
-        rest_url=_env_text("QORECHAIN_REST_URL", "https://api-testnet.qore.host"),
-        rpc_url=_env_text("QORECHAIN_RPC_URL", "https://rpc-testnet.qore.host"),
-        evm_rpc_url=_env_text("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host"),
-        explorer_url=_env_text("QORECHAIN_EXPLORER_URL", "https://explore.qore.network"),
+        rest_url=_env_url("QORECHAIN_REST_URL", "https://api-testnet.qore.host"),
+        rpc_url=_env_url("QORECHAIN_RPC_URL", "https://rpc-testnet.qore.host"),
+        evm_rpc_url=_env_url("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host"),
+        explorer_url=_env_url("QORECHAIN_EXPLORER_URL", "https://explore.qore.network"),
         pqc_verify_address=os.getenv(
             "QORECHAIN_PQC_VERIFY_ADDRESS", "0x0000000000000000000000000000000000000a01"
         ),

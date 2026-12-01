@@ -724,44 +724,49 @@ def _tx_verification_error(tx_hash: str, participant: Participant) -> str | None
     """Return why `tx_hash` cannot be credited to this wallet, or None.
 
     The judge's browser signs on the native (Cosmos) lane, whose hashes are
-    bare hex; EVM-lane fallbacks are ``0x``-prefixed. Try the native record
-    first, then the EVM receipt. A tx must exist, have succeeded, and have
-    been sent by the connected account before daily-cap accounting trusts it.
+    bare hex; EVM-lane fallbacks are ``0x``-prefixed. The native record is
+    read through the shared login-tx reader (REST first, consensus RPC
+    ``tx_search`` second, so an unreachable REST gateway alone cannot fail
+    verification), then the EVM receipt. A tx must exist, have succeeded,
+    and have been sent by the connected account before daily-cap accounting
+    trusts it.
     """
-    import requests
-
-    from integrations.qorechain.client import get_network
-
-    network = get_network()
     bare_hash = tx_hash[2:] if tx_hash.startswith("0x") else tx_hash
     native_error = ""
     try:
-        response = requests.get(
-            f"{network.rest_url}/cosmos/tx/v1beta1/txs/{bare_hash}", timeout=15
+        from apps.participants.wallet import _ChainReadError, _fetch_login_tx
+
+        data = _fetch_login_tx(bare_hash)
+    except _ChainReadError as exc:
+        native_error = str(exc)[:200]
+        data = None
+    except Exception as exc:  # noqa: BLE001 — malformed hash etc: fall to EVM lane
+        native_error = f"{type(exc).__name__}: {str(exc)[:160]}"
+        data = None
+
+    if data:
+        tx_response = data.get("tx_response") or {}
+        try:
+            code = int(tx_response.get("code"))
+        except (TypeError, ValueError):
+            code = None
+        if code != 0:
+            return f"transaction failed on chain (code {code})"
+        messages = (
+            ((data.get("tx") or {}).get("body") or {}).get("messages") or []
         )
-        if response.status_code == 200:
-            payload = response.json()
-            tx_response = payload.get("tx_response") or {}
-            code = int(tx_response.get("code", 0))
-            if code != 0:
-                return f"transaction failed on chain (code {code})"
-            messages = (
-                ((tx_response.get("tx") or {}).get("body") or {}).get("messages") or []
-            )
-            senders = {
-                str(m.get("sender") or m.get("from_address") or "").lower()
-                for m in messages
-            }
-            senders.discard("")
-            if senders and participant.qor_address:
-                if participant.qor_address.lower() not in senders:
-                    return "transaction was not sent by your wallet"
-            return None
-        native_error = f"HTTP {response.status_code}"
-    except requests.RequestException as exc:
-        native_error = str(exc)[:160]
-    except (TypeError, ValueError) as exc:
-        native_error = str(exc)[:160]
+        senders = {
+            str(m.get("sender") or m.get("from_address") or "").lower()
+            for m in messages
+            if isinstance(m, dict)
+        }
+        senders.discard("")
+        if senders and participant.qor_address:
+            if participant.qor_address.lower() not in senders:
+                return "transaction was not sent by your wallet"
+        return None
+    elif not native_error:
+        native_error = "not found"
 
     # EVM lane (payable/legacy or a wallet that used MetaMask instead of QoreX).
     try:
