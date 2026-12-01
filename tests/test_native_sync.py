@@ -90,3 +90,91 @@ class BuilderTests(TestCase):
     def test_oracle(self):
         evs=native_sync._oracle_add_verifier({"verifier":"0xv"},(),"0xowner",0,"SweeftOracleRegistry")
         self.assertEqual(evs[0][1],"VerifierAdded")
+
+    def test_purchase_from_deposit_synthesizes_escrow(self):
+        """A deposit purchase must project the internal vault escrow too."""
+        from apps.marketplace.models import Listing
+
+        buyer = Participant.objects.create(
+            display_name="Buyer", evm_address="0x1111111111111111111111111111111111111111"
+        )
+        seller = Participant.objects.create(
+            display_name="Seller", evm_address="0x2222222222222222222222222222222222222222"
+        )
+        listing = Listing.objects.create(
+            on_chain_id=150,
+            seller=seller,
+            title="Chess clock digital",
+            price_uqor=67_000,
+            quantity=1,
+            status=Listing.Status.ACTIVE,
+            metadata_hash="0x" + "cd" * 32,
+        )
+        amount_wei = 67_000 * 10**12
+        market = mock.MagicMock()
+        market.functions.getListing.return_value.call.return_value = (
+            seller.evm_address,
+            amount_wei,
+            1,
+            1,
+            "https://example/150.json",
+            b"\x00" * 32,
+            0,
+            0,
+            "0x" + "0" * 40,
+            0,
+        )
+        escrow = [None] * 23
+        escrow[0] = buyer.evm_address
+        escrow[1] = seller.evm_address
+        escrow[2] = amount_wei
+        escrow[3] = 1796723460
+        escrow[5] = 1  # Funded
+        escrow[11] = "0x" + "0" * 40
+        escrow[12] = 0
+        escrow[15] = b"\x00" * 32
+        escrow[17] = 200
+        escrow[18] = "0x" + "0" * 40
+        vault = mock.MagicMock()
+        vault.functions.getEscrow.return_value.call.return_value = tuple(escrow)
+
+        def contract(name):
+            return market if name == "SweeftMarketplace" else vault
+
+        with mock.patch.object(native_sync, "_contract", side_effect=contract):
+            evs = native_sync._listing_purchased(
+                {"listingId": 150},
+                (6,),
+                buyer.evm_address,
+                0,  # deposit credit: no native msg.value
+                "SweeftMarketplace",
+            )
+
+            self.assertEqual(
+                [e[1] for e in evs],
+                ["ListingPurchased", "EscrowCreated", "EscrowFunded"],
+            )
+            self.assertEqual(evs[1][2]["escrowId"], 6)
+            self.assertEqual(evs[1][2]["amount"], amount_wei)
+            self.assertEqual(evs[2][2]["buyer"], buyer.evm_address)
+
+            # Project in emission order: the Order carries the listing, the
+            # Escrow is funded, and the buyer can open /escrow/6/.
+            for index, (contract_name, event_name, args) in enumerate(evs):
+                projections.HANDLERS[(contract_name, event_name)](
+                    SimpleNamespace(
+                        args=args,
+                        tx_hash="0xfeed",
+                        block_number=1,
+                        log_index=index,
+                        contract=contract_name,
+                        event=event_name,
+                    )
+                )
+
+        order = Order.objects.get(reference="SW-000006")
+        self.assertEqual(order.listing_id, listing.id)
+        escrow_row = Escrow.objects.get(on_chain_id=6)
+        self.assertEqual(escrow_row.order_id, order.id)
+        self.assertEqual(escrow_row.state, Escrow.State.FUNDED)
+        self.assertEqual(int(escrow_row.amount_uqor), 67_000)

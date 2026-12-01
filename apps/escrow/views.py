@@ -66,10 +66,30 @@ def next_escrow_id(request):
         return JsonResponse({"error": str(exc)[:200]}, status=502)
 
 
+def _escrow_queryset():
+    return Escrow.objects.select_related("order", "order__listing", "buyer", "seller")
+
+
 def escrow_detail(request, escrow_id: int):
-    escrow = get_object_or_404(
-        Escrow.objects.select_related("order", "order__listing", "buyer", "seller"), on_chain_id=escrow_id
-    )
+    escrow = _escrow_queryset().filter(on_chain_id=escrow_id).first()
+    if escrow is None:
+        # The v11 deposit purchase creates its escrow inside the marketplace
+        # call, invisible to the native event lane. Project this one directly
+        # from the Vault so a buyer landing on a shared link can act now,
+        # even before the boot/reconcile pass has run on this instance.
+        from apps.blockchain.services.projections import (
+            reconcile_escrows_from_chain,
+        )
+
+        try:
+            reconcile_escrows_from_chain(escrow_ids=[escrow_id])
+        except Exception:
+            logger.exception("could not reconcile escrow %s from chain", escrow_id)
+        escrow = _escrow_queryset().filter(on_chain_id=escrow_id).first()
+    if escrow is None:
+        from django.http import Http404
+
+        raise Http404("escrow not found")
 
     live_state = None
     try:

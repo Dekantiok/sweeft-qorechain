@@ -69,13 +69,19 @@ class IndexerRegistryTests(SimpleTestCase):
 class SyncAllResilienceTests(TestCase):
     def test_sync_all_is_native_only(self):
         # Live refresh stays native-only; backfill is an explicit seed path.
-        with mock.patch.object(indexer, "sync_native_calls", return_value=5) as native:
+        with (
+            mock.patch.object(indexer, "sync_native_calls", return_value=5) as native,
+            mock.patch.object(indexer, "reconcile_escrows_from_chain", return_value=0),
+        ):
             results = indexer.sync_all()
         native.assert_called_once()
         self.assertEqual(results, {"NativeCalls": 5})
 
     def test_sync_all_accepts_legacy_kwargs(self):
-        with mock.patch.object(indexer, "sync_native_calls", return_value=1):
+        with (
+            mock.patch.object(indexer, "sync_native_calls", return_value=1),
+            mock.patch.object(indexer, "reconcile_escrows_from_chain", return_value=0),
+        ):
             results = indexer.sync_all(max_rounds=1, include_legacy=True, run_native_first=False)
         self.assertEqual(results, {"NativeCalls": 1})
 
@@ -132,11 +138,24 @@ class SyncAllResilienceTests(TestCase):
         self.assertEqual(cursor.last_processed_block, 0)
 
     def test_sync_all_native_only_touches_native_lane(self):
-        with mock.patch.object(indexer, "sync_native_calls", return_value=3) as native:
+        with (
+            mock.patch.object(indexer, "sync_native_calls", return_value=3) as native,
+            mock.patch.object(indexer, "reconcile_escrows_from_chain", return_value=2) as reconcile,
+        ):
             results = indexer.sync_all_native(max_blocks=10)
         native.assert_called_once_with(max_blocks=10)
+        reconcile.assert_called_once_with()
         self.assertEqual(results, {"NativeCalls": 3})
 
     def test_sync_all_native_failure_returns_zero(self):
         with mock.patch.object(indexer, "sync_native_calls", side_effect=RuntimeError("REST down")):
             self.assertEqual(indexer.sync_all_native(), {"NativeCalls": 0})
+
+    def test_reconcile_failure_does_not_fail_native_sync(self):
+        with (
+            mock.patch.object(indexer, "sync_native_calls", return_value=4),
+            mock.patch.object(
+                indexer, "reconcile_escrows_from_chain", side_effect=RuntimeError("chain down")
+            ),
+        ):
+            self.assertEqual(indexer.sync_all_native(), {"NativeCalls": 4})

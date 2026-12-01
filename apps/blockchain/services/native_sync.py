@@ -335,19 +335,65 @@ def _listing_price_updated(call_args, ret, sender, value, _contract_name):
 
 
 def _listing_purchased(call_args, ret, sender, value, _contract_name):
-    listing = _contract("SweeftMarketplace").functions.getListing(int(call_args["listingId"])).call()
+    """Synthesize a marketplace purchase, including the escrow it created.
+
+    Every marketplace purchase path (payable or deposit-funded) calls
+    ``vault.createEscrowWithLogistics`` *inside* the marketplace call. Native
+    ``MsgCrossVMCall`` execution emits no EVM logs, so the native lane sees
+    only the outer marketplace call: without synthesizing the vault's
+    ``EscrowCreated``/``EscrowFunded`` here, the buyer has an Order but no
+    Escrow row and cannot open the page to confirm receipt or release.
+    """
+    listing_id = int(call_args["listingId"])
+    listing = _contract("SweeftMarketplace").functions.getListing(listing_id).call()
+    if not ret:
+        # No return data means the call reverted; nothing to project.
+        return []
+    escrow_id = int(ret[0])
+
+    # Read the escrow back for the authoritative parties/amount/deadline.
+    # The native unit (uqor) value is 0 on the deposit path, so msg.value is
+    # not a usable amount there; fall back to the call's own price fields.
+    try:
+        escrow = _vault_escrow(escrow_id)
+        buyer, seller = escrow[0], escrow[1]
+        amount, deadline = int(escrow[2]), int(escrow[3])
+    except Exception:
+        logger.exception("could not read escrow %s after purchase", escrow_id)
+        buyer, seller = sender, listing[0]
+        amount = int(value) or int(call_args.get("quotePrice") or listing[1])
+        deadline = int(call_args["deliveryDeadline"])
+
+    # ListingPurchased first so its handler creates the Order with the
+    # listing attached; EscrowCreated then links that same Order.
     return [
         (
             "SweeftMarketplace",
             "ListingPurchased",
             {
-                "listingId": int(call_args["listingId"]),
-                "escrowId": int(ret[0]),
-                "buyer": sender,
-                "seller": listing[0],
-                "price": int(listing[1]),
+                "listingId": listing_id,
+                "escrowId": escrow_id,
+                "buyer": buyer,
+                "seller": seller,
+                "price": amount,
             },
-        )
+        ),
+        (
+            "SweeftVault",
+            "EscrowCreated",
+            {
+                "escrowId": escrow_id,
+                "buyer": buyer,
+                "seller": seller,
+                "amount": amount,
+                "deliveryDeadline": deadline,
+            },
+        ),
+        (
+            "SweeftVault",
+            "EscrowFunded",
+            {"escrowId": escrow_id, "buyer": buyer, "amount": amount},
+        ),
     ]
 
 
@@ -820,6 +866,10 @@ _BUILDERS = {
     ("SweeftMarketplace", "updatePrice"): _listing_price_updated,
     ("SweeftMarketplace", "purchase"): _listing_purchased,
     ("SweeftMarketplace", "purchaseWithQuote"): _listing_purchased,
+    # v11 deposit-funded twins: the vault escrow is created inside the
+    # marketplace call, so the builder synthesizes it from getEscrow.
+    ("SweeftMarketplace", "purchaseFromDeposit"): _listing_purchased,
+    ("SweeftMarketplace", "purchaseWithQuoteFromDeposit"): _listing_purchased,
     ("SweeftVault", "createEscrow"): _escrow_created,
     ("SweeftVault", "createEscrowWithLogistics"): _escrow_created,
     ("SweeftVault", "fundEscrow"): _escrow_funded,

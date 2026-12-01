@@ -334,6 +334,201 @@ def _handle_escrow_funded(event) -> dict:
     return {"escrow_id": event.args["escrowId"]}
 
 
+def _escrow_state_from_chain(on_chain) -> str:
+    """Map the Vault struct's status/flags to the projection's state."""
+    status = int(on_chain[5])
+    if bool(on_chain[9]) or status == 2:  # released / Completed
+        return Escrow.State.COMPLETED
+    if status == 3:
+        return Escrow.State.CANCELLED
+    if status == 4:
+        return Escrow.State.REFUNDED
+    if status == 5:
+        return Escrow.State.DISPUTED
+    if bool(on_chain[7]) or bool(on_chain[8]):  # confirmed / attested
+        return Escrow.State.RELEASE_ELIGIBLE
+    if bool(on_chain[6]):
+        return Escrow.State.DELIVERED
+    if status == 1:
+        return Escrow.State.FUNDED
+    return Escrow.State.CREATED
+
+
+def _order_state_for_escrow(state: str) -> str:
+    if state == Escrow.State.COMPLETED:
+        return Order.State.COMPLETED
+    if state in (Escrow.State.CANCELLED, Escrow.State.REFUNDED):
+        return Order.State.CANCELLED
+    if state == Escrow.State.CREATED:
+        return Order.State.ESCROW_CREATED
+    return Order.State.FUNDED
+
+
+def _listing_for_escrow(seller, amount_uqor: int):
+    """Best-effort listing link for a reconciled escrow (display metadata).
+
+    Escrows do not store their listing id on-chain. Match the seller and the
+    amount, and only link when exactly one listing qualifies; ambiguity is
+    better shown as a direct escrow than as the wrong item.
+    """
+    rows = list(
+        Listing.objects.filter(
+            seller__evm_address__iexact=seller.evm_address,
+            price_uqor=amount_uqor,
+        ).order_by("-on_chain_id")[:2]
+    )
+    return rows[0] if len(rows) == 1 else None
+
+
+def _project_escrow_from_chain(contract, escrow_id: int) -> bool:
+    """Create the Order/Escrow rows for one on-chain escrow, if missing."""
+    on_chain = contract.functions.getEscrow(int(escrow_id)).call()
+    buyer_address, seller_address = on_chain[0], on_chain[1]
+    amount_wei = int(on_chain[2])
+    zero = "0x" + "0" * 40
+    if not buyer_address or buyer_address.lower() == zero or amount_wei <= 0:
+        return False  # unused escrow id
+
+    buyer = _participant_for(buyer_address)
+    seller = _participant_for(seller_address)
+    amount_uqor = _wei_to_uqor(amount_wei)
+    state = _escrow_state_from_chain(on_chain)
+    order_state = _order_state_for_escrow(state)
+
+    listing = _listing_for_escrow(seller, amount_uqor)
+    order, _ = Order.objects.get_or_create(
+        reference=f"SW-{int(escrow_id):06d}",
+        defaults={
+            "listing": listing,
+            "buyer": buyer,
+            "seller": seller,
+            "quantity": 1,
+            "unit_price_uqor": amount_uqor,
+            "total_uqor": amount_uqor,
+            "state": order_state,
+        },
+    )
+    update_fields = []
+    if order.listing_id is None and listing is not None:
+        order.listing = listing
+        update_fields.append("listing")
+    if order.state != order_state:
+        order.state = order_state
+        update_fields.append("state")
+    if update_fields:
+        update_fields.append("updated_at")
+        order.save(update_fields=update_fields)
+
+    partner = on_chain[11] or ""
+    payload = on_chain[15]
+    if isinstance(payload, (bytes, bytearray)):
+        payload_hash = "0x" + payload.hex()
+    else:
+        payload_hash = str(payload or "")
+
+    _, created = Escrow.objects.get_or_create(
+        on_chain_id=int(escrow_id),
+        defaults={
+            "order": order,
+            "buyer": buyer,
+            "seller": seller,
+            "amount_uqor": amount_uqor,
+            "delivery_deadline": datetime.fromtimestamp(
+                int(on_chain[3]), tz=dt_timezone.utc
+            ),
+            "delivery_type": (
+                Escrow.DeliveryType.PHYSICAL
+                if partner and partner.lower() != zero
+                else Escrow.DeliveryType.DIGITAL
+            ),
+            "logistics_partner_address": "" if partner.lower() == zero else partner,
+            "logistics_amount_uqor": _wei_to_uqor(int(on_chain[12])),
+            "carrier_attested": bool(on_chain[13]),
+            "carrier_payload_hash": payload_hash,
+            "state": state,
+        },
+    )
+    return created
+
+
+def _relink_reconciled_orders() -> int:
+    """Attach a listing to reconciled orders that lacked one at creation.
+
+    A render before the boot seed has indexed listings creates the escrow
+    with ``listing=None``. This pass (DB-only, idempotent) links the title on
+    the next sync. It only touches rows this module created (``create_tx``
+    blank); indexed/direct escrows keep their authoritative order.
+    """
+    linked = 0
+    rows = Escrow.objects.select_related("order", "seller").filter(
+        order__listing__isnull=True, create_tx=""
+    )
+    for escrow in rows:
+        listing = _listing_for_escrow(escrow.seller, int(escrow.amount_uqor))
+        if listing is None:
+            continue
+        order = escrow.order
+        order.listing = listing
+        order.save(update_fields=["listing", "updated_at"])
+        linked += 1
+    return linked
+
+
+def reconcile_escrows_from_chain(*, escrow_ids=None, max_escrows: int = 100) -> int:
+    """Fill missing Escrow rows from the Vault (chain is authoritative).
+
+    The v11 deposit-funded purchases execute ``createEscrowWithLogistics``
+    inside the marketplace call, so their escrow events never reach the
+    native lane. This reconcile pass reads ``escrowCount`` and projects any
+    escrow id absent from the database directly from ``getEscrow``. It is
+    idempotent and also repairs any historical gap (e.g. an escrow indexed
+    before its builder existed).
+
+    Pass ``escrow_ids`` for a targeted on-demand repair (escrow detail view);
+    no ``escrowCount`` read happens in that mode.
+    """
+    contract = _contract("SweeftVault")
+    if contract is None:
+        return 0
+
+    if escrow_ids is None:
+        try:
+            count = int(contract.functions.escrowCount().call())
+        except Exception:
+            logger.exception("could not read vault escrowCount")
+            return 0
+        candidates = range(0, max(0, count))
+    else:
+        candidates = [int(i) for i in escrow_ids]
+
+    cap = max(0, int(max_escrows))
+    if escrow_ids is None:
+        existing = set(Escrow.objects.values_list("on_chain_id", flat=True))
+        missing = [i for i in candidates if i not in existing][:cap]
+    else:
+        wanted = list(candidates)
+        existing = set(
+            Escrow.objects.filter(on_chain_id__in=wanted).values_list(
+                "on_chain_id", flat=True
+            )
+        )
+        missing = [i for i in wanted if i not in existing][:cap]
+
+    created = 0
+    for escrow_id in missing:
+        try:
+            if _project_escrow_from_chain(contract, escrow_id):
+                created += 1
+        except Exception:
+            logger.exception("could not reconcile escrow %s from chain", escrow_id)
+    linked = _relink_reconciled_orders()
+    if created or linked:
+        logger.info(
+            "reconciled %s escrow(s) from chain, linked %s order(s)", created, linked
+        )
+    return created
+
+
 def _handle_marked_delivered(event) -> dict:
     escrow = Escrow.objects.filter(on_chain_id=int(event.args["escrowId"])).first()
     if escrow:

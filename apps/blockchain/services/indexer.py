@@ -35,6 +35,7 @@ from apps.blockchain.services.projections import (  # noqa: F401  (re-exported)
     _contract,
     _participant_for,
     _wei_to_uqor,
+    reconcile_escrows_from_chain,
 )
 from integrations.qorechain.client import get_evm_client
 from integrations.qorechain.events import fetch_events
@@ -265,7 +266,16 @@ def sync_all_native(*, max_blocks: int | None = None) -> dict:
     on the native lane.
     """
     try:
-        return {"NativeCalls": sync_native_calls(max_blocks=max_blocks)}
+        handled = sync_native_calls(max_blocks=max_blocks)
+        # Repair escrows that exist on chain but not in the projection, e.g.
+        # v11 deposit purchases whose internal vault call emits no native
+        # event, or rows predating a builder. Cheap (one escrowCount read)
+        # and idempotent; never let a chain hiccup fail the sync.
+        try:
+            reconcile_escrows_from_chain()
+        except Exception:
+            logger.exception("escrow reconciliation failed (chain read?)")
+        return {"NativeCalls": handled}
     except Exception:
         logger.exception("native sync failed (REST unavailable?)")
         return {"NativeCalls": 0}
