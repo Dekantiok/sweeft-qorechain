@@ -59,7 +59,7 @@
 
         {% if is_verifier %}
             {% if row.state and row.state.status == 1 %}
-            <button class="attest-button mt-4 rounded-lg bg-white text-black shadow-none px-4 py-2 text-sm font-semibold text-ink hover:bg-neutral-300 transition-colors"
+            <button class="attest-button mt-4 rounded-lg bg-white text-black shadow-none px-4 py-2 text-sm font-semibold hover:bg-neutral-300 transition-colors"
                     data-escrow="{{ item.escrow.on_chain_id }}"
                     data-item="{{ item.pk }}"
                     data-hash="{{ item.content_hash }}">
