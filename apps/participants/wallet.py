@@ -172,6 +172,14 @@ def _verify_qorex(address: str, message: str, signature_pq_b64: str, message_sig
                 return False, "malformed key encoding", False
         if not len(public_key):
             return False, "malformed key encoding", False
+        # Name the exact chain key the signature is checked against: after a
+        # rotation the wallet may sign with a different key, and comparing
+        # this fingerprint with QoreX's key details settles it instantly.
+        # (The registered key is public on-chain data — REST serves it openly.)
+        import hashlib as _hashlib
+
+        _digest = _hashlib.sha256(bytes(public_key)).hexdigest()
+        _tag = f" (chain key {_digest[:8]}…{_digest[-8:]})"
 
         if message_signature_json:
             try:
@@ -180,7 +188,7 @@ def _verify_qorex(address: str, message: str, signature_pq_b64: str, message_sig
                 sig_obj = message_signature_from_json(message_signature_json)
                 verify_message(network.chain_id, address.lower(), message.encode(), sig_obj, public_key, True)
             except Exception as exc:
-                return False, f"QoreSign verification failed: {str(exc)[:160]}", True
+                return False, f"QoreSign verification failed: {str(exc)[:160]}{_tag}", True
             try:
                 bech32_to_hex(address)
             except Exception:
@@ -200,7 +208,7 @@ def _verify_qorex(address: str, message: str, signature_pq_b64: str, message_sig
         except Exception:
             verified = False
         if not verified:
-            return False, "signature does not match the registered key", True
+            return False, f"signature does not match the registered key{_tag}", True
 
         try:
             bech32_to_hex(address)  # validates the address shape
