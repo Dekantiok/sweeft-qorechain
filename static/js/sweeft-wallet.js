@@ -308,12 +308,20 @@
 
                 remember("verify on-chain proof");
                 status("Checking the login transaction on-chain…");
-                const verified = await jsonPost("/api/wallet/verify/", {
-                    method: "qorex_tx",
-                    address: bech32Address,
-                    message: challenge.message,
-                    tx_hash: txHash,
-                });
+                // The tx is already paid for. A chain read that lags for a
+                // moment answers 503 retryable; poll instead of asking the
+                // user to sign (and pay for) a second transaction.
+                let verified = {};
+                for (let attempt = 0; attempt < 6; attempt++) {
+                    verified = await jsonPost("/api/wallet/verify/", {
+                        method: "qorex_tx",
+                        address: bech32Address,
+                        message: challenge.message,
+                        tx_hash: txHash,
+                    });
+                    if (!verified.error || !verified.retryable) break;
+                    await new Promise((r) => setTimeout(r, 2000));
+                }
                 if (verified.error) throw new Error(verified.error);
             } else {
                 // Older builds: message signature. It only verifies while the

@@ -8,11 +8,13 @@ nonce. These tests pin the preparation and the on-chain checks.
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 from datetime import datetime, timezone
 from unittest import mock
 
-from django.test import Client, TestCase
+from django.test import Client, SimpleTestCase, TestCase
 
 from apps.participants import wallet as wallet_module
 
@@ -185,10 +187,127 @@ class LoginTxVerificationTests(TestCase):
         # Call the checker directly with an ancient challenge so the freshness
         # rule (not the challenge window) is what rejects the transaction.
         with mock.patch.object(wallet_module, "_fetch_login_tx", return_value=payload):
-            ok, reason, retryable = wallet_module._verify_login_tx(
+            ok, reason, retryable, detail = wallet_module._verify_login_tx(
                 QOR, TX_HASH, self.challenge["nonce"], 0
             )
 
         self.assertFalse(ok)
         self.assertFalse(retryable)
+        self.assertEqual(detail, "")
         self.assertIn("too old", reason)
+
+    def test_rpc_fallback_logs_in_when_rest_is_unreachable(self):
+        payload = _chain_tx(memo=f"sweeft-login:{self.challenge['nonce']}")
+        with (
+            mock.patch.object(
+                wallet_module,
+                "_fetch_login_tx_rest",
+                side_effect=ConnectionError("REST host refused the connection"),
+            ),
+            mock.patch.object(wallet_module, "_fetch_login_tx_rpc", return_value=payload),
+        ):
+            response = self._verify()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["ok"])
+
+    def test_both_reads_failing_reports_a_short_detail(self):
+        with (
+            mock.patch.object(
+                wallet_module,
+                "_fetch_login_tx_rest",
+                side_effect=ConnectionError("REST host refused the connection"),
+            ),
+            mock.patch.object(
+                wallet_module,
+                "_fetch_login_tx_rpc",
+                side_effect=TimeoutError("RPC host timed out"),
+            ),
+        ):
+            response = self._verify()
+
+        self.assertEqual(response.status_code, 503)
+        body = response.json()
+        self.assertTrue(body["retryable"])
+        self.assertIn("rest", body["detail"])
+        self.assertIn("rpc", body["detail"])
+        self.assertIn("refused", body["detail"])
+
+
+class RpcTxNormalisationTests(SimpleTestCase):
+    def test_tx_search_result_is_normalised_to_the_rest_shape(self):
+        from cosmpy.protos.cosmos.bank.v1beta1.tx_pb2 import MsgSend
+        from cosmpy.protos.cosmos.base.v1beta1.coin_pb2 import Coin
+        from cosmpy.protos.cosmos.tx.v1beta1.tx_pb2 import Tx, TxBody
+        from google.protobuf.any_pb2 import Any
+
+        nonce = "abc123"
+        send = MsgSend(
+            from_address=QOR,
+            to_address=QOR,
+            amount=[Coin(denom="uqor", amount="1")],
+        )
+        tx = Tx(
+            body=TxBody(
+                messages=[Any(type_url="/cosmos.bank.v1beta1.MsgSend", value=send.SerializeToString())],
+                memo=f"sweeft-login:{nonce}",
+            )
+        )
+        rpc_result = {
+            "txs": [
+                {
+                    "hash": TX_HASH,
+                    "height": "123",
+                    "tx_result": {"code": 0},
+                    "tx": base64.b64encode(tx.SerializeToString()).decode(),
+                }
+            ]
+        }
+
+        def fake_call(method, params, timeout=15):
+            if method == "tx_search":
+                return rpc_result
+            if method == "block":
+                return {"block": {"header": {"time": "2026-12-01T08:51:03.483341264Z"}}}
+            raise AssertionError(method)
+
+        with mock.patch.object(wallet_module, "_rpc_call", side_effect=fake_call):
+            data = wallet_module._fetch_login_tx_rpc(TX_HASH)
+
+        self.assertEqual(data["tx_response"]["txhash"], TX_HASH)
+        self.assertEqual(data["tx_response"]["code"], 0)
+        self.assertEqual(data["tx_response"]["timestamp"], "2026-12-01T08:51:03.483341264Z")
+        self.assertEqual(data["tx"]["body"]["memo"], f"sweeft-login:{nonce}")
+        message = data["tx"]["body"]["messages"][0]
+        self.assertEqual(message["@type"], "/cosmos.bank.v1beta1.MsgSend")
+        self.assertEqual(message["amount"], [{"denom": "uqor", "amount": "1"}])
+
+
+class ChainTimeTests(SimpleTestCase):
+    def test_nanosecond_timestamps_are_parsed_on_python_310(self):
+        parsed = wallet_module._parse_chain_time("2026-12-01T08:51:03.483341264Z")
+        self.assertIsNotNone(parsed)
+
+    def test_malformed_timestamp_is_rejected(self):
+        self.assertIsNone(wallet_module._parse_chain_time("not a timestamp"))
+
+
+class NetworkConfigTests(SimpleTestCase):
+    def test_blank_url_env_falls_back_to_the_public_default(self):
+        from integrations.qorechain.client import get_network
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "QORECHAIN_REST_URL": "",
+                "QORECHAIN_RPC_URL": "   ",
+                "QORECHAIN_EVM_RPC_URL": "",
+                "QORECHAIN_EVM_CHAIN_ID": "",
+            },
+        ):
+            network = get_network()
+
+        self.assertEqual(network.rest_url, "https://api-testnet.qore.host")
+        self.assertEqual(network.rpc_url, "https://rpc-testnet.qore.host")
+        self.assertEqual(network.evm_rpc_url, "https://evm-testnet.qore.host")
+        self.assertEqual(network.evm_chain_id, 9800)

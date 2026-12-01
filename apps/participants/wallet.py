@@ -22,7 +22,7 @@ import logging
 import re
 import secrets
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 import requests
 from django.http import JsonResponse
@@ -130,60 +130,187 @@ class _ChainReadError(RuntimeError):
     """The login transaction could not be read; safe to retry."""
 
 
+#: The public gateways front the chain with a bot filter; a bare SDK agent is
+#: refused from some data-centre egresses. A plain, honest agent gets through.
+_CHAIN_HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "Sweeft/1.0 (+https://sweeft-qorechain.onrender.com)",
+}
+
+
+def _short_error(exc: Exception) -> str:
+    text = str(exc).strip().replace("\n", " ")
+    return f"{type(exc).__name__}: {text[:120]}" if text else type(exc).__name__
+
+
+def _fetch_login_tx_rest(tx_hash: str) -> dict | None:
+    """Read a tx through the Cosmos REST gateway (None when not indexed)."""
+    url = f"{get_network().rest_url.rstrip('/')}/cosmos/tx/v1beta1/txs/{tx_hash}"
+    response = requests.get(url, timeout=15, headers=_CHAIN_HEADERS)
+    if response.status_code == 404:
+        return None
+    response.raise_for_status()
+    return response.json()
+
+
+def _rpc_call(method: str, params: dict, timeout: float = 15) -> dict:
+    """One Tendermint JSON-RPC call. Raises on transport or RPC errors."""
+    response = requests.post(
+        get_network().rpc_url.rstrip("/"),
+        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+        timeout=timeout,
+        headers=_CHAIN_HEADERS,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("error"):
+        raise RuntimeError(str(payload["error"])[:160])
+    return payload.get("result") or {}
+
+
+def _fetch_login_tx_rpc(tx_hash: str) -> dict | None:
+    """Read a tx through the consensus RPC and normalise it to the REST shape.
+
+    The REST gateway sits behind Cloudflare and its transaction index can be
+    unreachable from an app host even while the chain itself is healthy. The
+    consensus RPC indexes the same transaction by hash, so it is the fallback.
+    """
+    result = _rpc_call(
+        "tx_search",
+        {
+            "query": f"tx.hash='{tx_hash}'",
+            "prove": False,
+            "page": "1",
+            "per_page": "1",
+            "order_by": "desc",
+        },
+    )
+    entries = result.get("txs") or []
+    if not entries:
+        return None
+    entry = entries[0]
+    if str(entry.get("hash") or "").upper() != tx_hash.upper():
+        return None
+
+    from cosmpy.protos.cosmos.bank.v1beta1.tx_pb2 import MsgSend
+    from cosmpy.protos.cosmos.tx.v1beta1.tx_pb2 import Tx
+
+    tx = Tx.FromString(base64.b64decode(entry.get("tx") or ""))
+    messages: list[dict] = []
+    for any_msg in tx.body.messages:
+        if any_msg.type_url == "/cosmos.bank.v1beta1.MsgSend":
+            send = MsgSend.FromString(any_msg.value)
+            messages.append(
+                {
+                    "@type": any_msg.type_url,
+                    "from_address": send.from_address,
+                    "to_address": send.to_address,
+                    "amount": [
+                        {"denom": coin.denom, "amount": coin.amount} for coin in send.amount
+                    ],
+                }
+            )
+        else:
+            messages.append({"@type": any_msg.type_url})
+
+    height = entry.get("height")
+    try:
+        block = _rpc_call("block", {"height": str(height)})
+        timestamp = ((block.get("block") or {}).get("header") or {}).get("time") or ""
+    except Exception as exc:  # the tx is found; a missing clock is not fatal
+        logger.warning("block time read failed for login tx %s: %s", tx_hash, _short_error(exc))
+        timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    return {
+        "tx": {"body": {"memo": tx.body.memo, "messages": messages}},
+        "tx_response": {
+            "txhash": entry.get("hash"),
+            "code": (entry.get("tx_result") or {}).get("code"),
+            "height": height,
+            "timestamp": timestamp,
+        },
+    }
+
+
 def _fetch_login_tx(tx_hash: str) -> dict | None:
-    """Read one committed transaction by native hash (None when not found)."""
-    network = get_network()
-    url = f"{network.rest_url.rstrip('/')}/cosmos/tx/v1beta1/txs/{tx_hash}"
-    last: Exception | None = None
-    for _ in range(2):
+    """Read one committed transaction by native hash (None when not found).
+
+    REST first (fast, indexed), consensus RPC second. Only when *neither*
+    backend answers is the read treated as a transient failure; a backend that
+    answers "not found" is authoritative and lets the caller retry shortly.
+    """
+    if not re.fullmatch(r"[0-9A-Fa-f]{64}", tx_hash or ""):
+        return None
+    problems: list[str] = []
+    reached_any = False
+    for label, reader in (("rest", _fetch_login_tx_rest), ("rpc", _fetch_login_tx_rpc)):
         try:
-            response = requests.get(url, timeout=20, headers={"Accept": "application/json"})
-            if response.status_code == 404:
-                return None
-            response.raise_for_status()
-            return response.json()
+            data = reader(tx_hash)
         except Exception as exc:  # network hiccup, 5xx, malformed JSON
-            last = exc
-    raise _ChainReadError(str(last)[:160])
+            problems.append(f"{label} {_short_error(exc)}")
+            logger.warning("login tx read via %s failed for %s: %s", label, tx_hash, _short_error(exc))
+            continue
+        reached_any = True
+        if data is not None:
+            return data
+        problems.append(f"{label} not found")
+    if reached_any:
+        return None
+    raise _ChainReadError("; ".join(problems)[:300])
 
 
 def _parse_chain_time(value: str) -> float | None:
     if not isinstance(value, str) or not value:
         return None
+    text = value.replace("Z", "+00:00")
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        return datetime.fromisoformat(text).timestamp()
     except ValueError:
-        return None
+        # Python 3.10 accepts at most six fractional digits; the consensus RPC
+        # reports nanoseconds. Trim the fraction instead of rejecting the tx.
+        trimmed = re.sub(r"(\.\d{6})\d+", r"\1", text)
+        try:
+            return datetime.fromisoformat(trimmed).timestamp()
+        except ValueError:
+            return None
 
 
 def _verify_login_tx(
     address: str, tx_hash: str, nonce: str, issued_at: float
-) -> tuple[bool, str, bool]:
+) -> tuple[bool, str, bool, str]:
     """Check a committed self-transfer that carries the login nonce.
 
-    Returns ``(ok, reason, retryable)``. A transaction is accepted only when
-    the chain committed it successfully, it is fresh, its memo is exactly this
-    challenge, and it is a one-uqor bank send from the challenged account back
-    to itself. The chain has already verified the hybrid signature (including
-    the ML-DSA-87 layer), so a successful, correctly-memoed self-send proves
-    possession of the wallet's *current* registered key.
+    Returns ``(ok, reason, retryable, detail)``. A transaction is accepted only
+    when the chain committed it successfully, it is fresh, its memo is exactly
+    this challenge, and it is a one-uqor bank send from the challenged account
+    back to itself. The chain has already verified the hybrid signature
+    (including the ML-DSA-87 layer), so a successful, correctly-memoed
+    self-send proves possession of the wallet's *current* registered key.
+    The fourth value is a short read-failure hint for diagnostics; the wallet
+    only ever shows the generic reason above it.
     """
     if not re.fullmatch(r"[0-9A-Fa-f]{64}", tx_hash or ""):
-        return False, "the wallet did not return a valid transaction hash", False
+        return False, "the wallet did not return a valid transaction hash", False, ""
     if not nonce:
-        return False, "this challenge has no nonce — press connect again", False
+        return False, "this challenge has no nonce — press connect again", False, ""
 
     try:
         data = _fetch_login_tx(tx_hash)
-    except _ChainReadError:
-        return False, "could not read the login transaction from the chain — try again", True
+    except _ChainReadError as exc:
+        logger.warning("login tx %s could not be read: %s", tx_hash, exc)
+        return (
+            False,
+            "could not read the login transaction from the chain — try again",
+            True,
+            str(exc)[:200],
+        )
     if not data:
-        return False, "the login transaction is not on-chain yet — try again in a moment", True
+        return False, "the login transaction is not on-chain yet — try again in a moment", True, ""
 
     tx = data.get("tx") or {}
     response = data.get("tx_response") or {}
     if (response.get("txhash") or "").upper() != tx_hash.upper():
-        return False, "the chain returned a different transaction", False
+        return False, "the chain returned a different transaction", False, ""
     try:
         code = int(response.get("code"))
     except (TypeError, ValueError):
@@ -192,39 +319,39 @@ def _verify_login_tx(
         return False, (
             f"the login transaction was rejected on-chain (code {code}) — "
             "the network fee was spent, but the 1 uqor returned to your account"
-        ), False
+        ), False, ""
 
     committed_at = _parse_chain_time(response.get("timestamp"))
     now = time.time()
     if committed_at is None:
-        return False, "the chain did not report when the login transaction committed", True
+        return False, "the chain did not report when the login transaction committed", True, ""
     if committed_at < float(issued_at) - 120:
-        return False, "the login transaction predates this challenge — press connect again", False
+        return False, "the login transaction predates this challenge — press connect again", False, ""
     if committed_at > now + 120 or (now - committed_at) > LOGIN_TX_MAX_AGE_SECONDS:
-        return False, "the login transaction is too old — press connect again", False
+        return False, "the login transaction is too old — press connect again", False, ""
 
     body = tx.get("body") or {}
     if body.get("memo") != f"{LOGIN_TX_MEMO_PREFIX}{nonce}":
-        return False, "the login transaction does not carry this challenge", False
+        return False, "the login transaction does not carry this challenge", False, ""
 
     messages = body.get("messages") or []
     if len(messages) != 1:
-        return False, "the login transaction must contain exactly one message", False
+        return False, "the login transaction must contain exactly one message", False, ""
     message = messages[0]
     if message.get("@type") != "/cosmos.bank.v1beta1.MsgSend":
-        return False, "the login transaction is not a bank transfer", False
+        return False, "the login transaction is not a bank transfer", False, ""
     if (message.get("from_address") or "").lower() != address.lower():
-        return False, "the login transaction came from a different account", False
+        return False, "the login transaction came from a different account", False, ""
     if (message.get("to_address") or "").lower() != address.lower():
-        return False, "the login transaction must be a self-transfer", False
+        return False, "the login transaction must be a self-transfer", False, ""
     amounts = message.get("amount") or []
     if (
         len(amounts) != 1
         or amounts[0].get("denom") != "uqor"
         or str(amounts[0].get("amount")) != LOGIN_TX_AMOUNT_UQOR
     ):
-        return False, "the login transaction amount must be exactly 1 uqor", False
-    return True, "", False
+        return False, "the login transaction amount must be exactly 1 uqor", False, ""
+    return True, "", False, ""
 
 
 def _pqc_status_via_precompile(address: str) -> dict:
@@ -434,8 +561,9 @@ def verify(request):
         return JsonResponse({"error": "challenge expired — press connect again"}, status=400)
 
     retryable = False
+    detail = ""
     if method == "qorex_tx":
-        ok, reason, retryable = _verify_login_tx(
+        ok, reason, retryable, detail = _verify_login_tx(
             address,
             str(payload.get("tx_hash") or "").strip(),
             str(stored.get("nonce") or ""),
@@ -457,7 +585,12 @@ def verify(request):
         # so a successful transaction can be checked again without paying a
         # second network fee.
         if retryable:
-            return JsonResponse({"error": reason, "retryable": True}, status=503)
+            failure = {"error": reason, "retryable": True}
+            if detail:
+                # Short transport hint (public chain endpoints only); lets a
+                # deploy be diagnosed without shell access to the app host.
+                failure["detail"] = detail
+            return JsonResponse(failure, status=503)
         # Do not leave a usable challenge behind on a failed attempt.
         request.session.pop("wallet_challenge", None)
         return JsonResponse({"error": reason}, status=401)

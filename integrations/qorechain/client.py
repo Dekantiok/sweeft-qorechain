@@ -50,16 +50,34 @@ class QoreChainNetwork:
         return f"{self.explorer_url}/account/{address}"
 
 
+def _env_text(name: str, default: str) -> str:
+    """Read a string env var, treating an empty/whitespace value as unset.
+
+    Dashboard env vars are sometimes created blank (or left from a template);
+    an empty URL would otherwise turn into a relative request and fail with an
+    immediate ``MissingSchema`` instead of using the public default.
+    """
+    return (os.getenv(name) or "").strip() or default
+
+
+def _env_int(name: str, default: int) -> int:
+    text = (os.getenv(name) or "").strip()
+    try:
+        return int(text) if text else default
+    except ValueError:
+        return default
+
+
 def get_network() -> QoreChainNetwork:
     """Return the configured QoreChain network (testnet by default)."""
     return QoreChainNetwork(
-        network=os.getenv("QORECHAIN_NETWORK", "testnet"),
-        chain_id=os.getenv("QORECHAIN_CHAIN_ID", "qorechain-diana"),
-        evm_chain_id=int(os.getenv("QORECHAIN_EVM_CHAIN_ID", "9800")),
-        rest_url=os.getenv("QORECHAIN_REST_URL", "https://api-testnet.qore.host").strip(),
-        rpc_url=os.getenv("QORECHAIN_RPC_URL", "https://rpc-testnet.qore.host").strip(),
-        evm_rpc_url=os.getenv("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host").strip(),
-        explorer_url=os.getenv("QORECHAIN_EXPLORER_URL", "https://explore.qore.network").strip(),
+        network=_env_text("QORECHAIN_NETWORK", "testnet"),
+        chain_id=_env_text("QORECHAIN_CHAIN_ID", "qorechain-diana"),
+        evm_chain_id=_env_int("QORECHAIN_EVM_CHAIN_ID", 9800),
+        rest_url=_env_text("QORECHAIN_REST_URL", "https://api-testnet.qore.host"),
+        rpc_url=_env_text("QORECHAIN_RPC_URL", "https://rpc-testnet.qore.host"),
+        evm_rpc_url=_env_text("QORECHAIN_EVM_RPC_URL", "https://evm-testnet.qore.host"),
+        explorer_url=_env_text("QORECHAIN_EXPLORER_URL", "https://explore.qore.network"),
         pqc_verify_address=os.getenv(
             "QORECHAIN_PQC_VERIFY_ADDRESS", "0x0000000000000000000000000000000000000a01"
         ),
