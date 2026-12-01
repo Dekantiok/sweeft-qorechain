@@ -428,6 +428,32 @@ releaseButton?.addEventListener("click", async () => {
         const pqB64 = signature?.pq?.signature;
         if (!pqB64) throw new Error("QoreX returned no ML-DSA-87 signature part.");
 
+        // Primary path: submit release() directly from the buyer's wallet over
+        // the native lane — no server relayer key needed. Falls back to the
+        // server relay below when the wallet cannot send (it pays that gas).
+        if (window.SweeftWallet?.sendNativeBySpec && typeof VAULT_ADDRESS === "string" && VAULT_ADDRESS) {
+            try {
+                releaseStatus.textContent = "Submitting the release on-chain — approve in QoreX…";
+                const raw = atob(pqB64);
+                let sigHex = "0x";
+                for (let i = 0; i < raw.length; i++) {
+                    sigHex += raw.charCodeAt(i).toString(16).padStart(2, "0");
+                }
+                const directTx = await window.SweeftWallet.sendNativeBySpec(
+                    VAULT_ADDRESS, "release", [ESCROW_ID, sigHex],
+                    { contract: "SweeftVault", memo: "release" },
+                );
+                releaseStatus.innerHTML = `Released ✓: <span class="hash">${directTx}</span>`;
+                try {
+                    await fetch("/api/indexer/sync/", { method: "POST" });
+                } catch {}
+                setTimeout(() => location.reload(), 5000);
+                return;
+            } catch (directErr) {
+                releaseStatus.textContent = "Direct submit failed, trying the relay… (" + ((directErr && directErr.message) || directErr) + ")";
+            }
+        }
+
         releaseStatus.textContent = "Relaying the release to QoreChain…";
         const res = await fetch(`/api/escrow/${ESCROW_ID}/release/`, {
             method: "POST",

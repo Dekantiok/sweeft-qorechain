@@ -80,3 +80,9 @@ services:
         sync: false
       - key: DEMO_CARRIER_MNEMONIC
         sync: false
+      # Server-side release/refund relay (gas payer for PQ-signed calls).
+      # TESTNET mnemonic only — never a mainnet key. Browsers can also
+      # submit release() directly from QoreX, so an unset relayer only
+      # disables the relay fallback, not the direct path.
+      - key: RELAYER_MNEMONIC
+        sync: false

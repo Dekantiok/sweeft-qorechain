@@ -87,6 +87,29 @@ def get_network() -> QoreChainNetwork:
     )
 
 
+#: Cosmos chain ids that are testnets (relayer/demo keys may operate there).
+TESTNET_CHAIN_IDS = frozenset({"qorechain-diana"})
+#: Cosmos chain ids that are mainnets (testnet-only keys must never touch them).
+MAINNET_CHAIN_IDS = frozenset({"qorechain-vladi"})
+
+
+def is_testnet_network(network: "QoreChainNetwork | None" = None) -> bool:
+    """True when the configured chain is a testnet.
+
+    The chain id is authoritative, not the free-form ``QORECHAIN_NETWORK``
+    label: a dashboard mislabel (e.g. ``mainnet`` next to
+    ``qorechain-diana``) must not disable testnet operation, and a
+    ``testnet`` label must never authorize a mainnet chain id.
+    """
+    net = network if network is not None else get_network()
+    chain = (net.chain_id or "").strip()
+    if chain in MAINNET_CHAIN_IDS:
+        return False
+    if chain in TESTNET_CHAIN_IDS:
+        return True
+    return net.network == "testnet"
+
+
 @functools.lru_cache(maxsize=1)
 def get_evm_client():
     """Return a cached Web3 client for server-side contract reads.

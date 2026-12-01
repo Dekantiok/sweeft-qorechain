@@ -51,7 +51,9 @@ def evm_window_status(address: str) -> dict | None:
 
 def _require_testnet() -> None:
     """The relayer holds a live signing key; never run it against mainnet."""
-    if get_network().network != "testnet":
+    from .client import is_testnet_network
+
+    if not is_testnet_network():
         raise RuntimeError("relayer is testnet-only — refusing to run on mainnet")
 
 

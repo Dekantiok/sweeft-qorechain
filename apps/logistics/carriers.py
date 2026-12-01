@@ -165,9 +165,9 @@ def demo_carrier_keypair():
 
     from qorsdk import derive_unified_account
 
-    from integrations.qorechain.client import get_network
+    from integrations.qorechain.client import is_testnet_network
 
-    if get_network().network != "testnet":
+    if not is_testnet_network():
         raise ValueError("Demo Carrier is testnet-only")
     # Prefer a dedicated mnemonic; falling back to the deployer mnemonic
     # (owner keys) works for the throwaway demo but should be a conscious,
@@ -204,9 +204,9 @@ def demo_carrier_account():
 
     from qorsdk import derive_unified_account
 
-    from integrations.qorechain.client import get_network
+    from integrations.qorechain.client import is_testnet_network
 
-    if get_network().network != "testnet":
+    if not is_testnet_network():
         raise ValueError("Demo Carrier is testnet-only")
     mnemonic = (os.getenv("DEMO_CARRIER_MNEMONIC", "") or os.getenv("SWEEFT_DEPLOYER_MNEMONIC", "")).strip().strip('"').strip("'")
     if not mnemonic:
