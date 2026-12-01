@@ -103,7 +103,9 @@ def _pq_verify(pubkey: bytes, signature: bytes, message: bytes) -> bool:
 
 
 def _selector_of(w3, signature_text: str) -> str:
-    return (w3.keccak(text=signature_text)[:4]).hex().lower()
+    # bytes(...).hex() never carries a 0x prefix (HexBytes.hex() does on
+    # older hexbytes), so this matches data[2:10] on every web3 version.
+    return bytes(w3.keccak(text=signature_text)[:4]).hex().lower()
 
 
 def _zero_hex(b32: bytes) -> str:
