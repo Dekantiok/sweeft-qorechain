@@ -404,7 +404,14 @@ releaseButton?.addEventListener("click", async () => {
     }
     try {
         releaseStatus.textContent = "Building the release message…";
-        const req = await fetch(`/api/escrow/${ESCROW_ID}/release-request/`).then(r => r.json());
+        const reqRes = await fetch(`/api/escrow/${ESCROW_ID}/release-request/`);
+        const reqText = await reqRes.text();
+        let req;
+        try {
+            req = JSON.parse(reqText);
+        } catch {
+            throw new Error(`release-request returned ${reqRes.status}: ${reqText.slice(0, 120)}`);
+        }
         if (req.error) throw new Error(req.error);
 
         releaseStatus.textContent = "Waiting for QoreX approval: check your wallet…";
@@ -422,11 +429,21 @@ releaseButton?.addEventListener("click", async () => {
         if (!pqB64) throw new Error("QoreX returned no ML-DSA-87 signature part.");
 
         releaseStatus.textContent = "Relaying the release to QoreChain…";
-        const result = await fetch(`/api/escrow/${ESCROW_ID}/release/`, {
+        const res = await fetch(`/api/escrow/${ESCROW_ID}/release/`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content,
+            },
             body: JSON.stringify({ signature_pq_b64: pqB64 }),
-        }).then(r => r.json());
+        });
+        const resText = await res.text();
+        let result;
+        try {
+            result = JSON.parse(resText);
+        } catch {
+            throw new Error(`release returned ${res.status}: ${resText.slice(0, 120)}`);
+        }
 
         if (result.error) throw new Error(result.error);
         releaseStatus.innerHTML = `Released ✓: <span class="hash">${result.tx_hash}</span>`;
