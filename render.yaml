@@ -13,15 +13,17 @@ services:
     # minutes, so it runs FULLY DETACHED and must never gate the web
     # process: Render fails deploys that hold no port open for ~2.5 min).
     # Order: migrate -> detach seed -> exec gunicorn immediately.
-    # NOTE: `;` (not `&&`) before gunicorn and `exec` are load-bearing: even
-    # if the seed-detach subshell hiccups, the web process still starts and
-    # replaces the shell so Render signals reach gunicorn directly. A single
-    # gthread worker keeps free-tier RAM safe next to the backfill.
+    # NOTE: `;` (never `&&`) before echo/exec is load-bearing: even if
+    # migrate or the seed-detach subshell fails (or the shell runs with
+    # `set -e`), the web process still starts and replaces the shell so
+    # Render signals reach gunicorn directly. A failing migrate then shows
+    # as Django errors in the logs instead of a silent port-scan timeout.
+    # A single gthread worker keeps free-tier RAM safe next to the backfill.
     # If this service was created manually in the dashboard (not from this
     # Blueprint), the dashboard's Start Command OVERRIDES this file — update
     # it there to match, or recreate the service from the Blueprint.
     startCommand: >-
-      python manage.py migrate --noinput &&
+      python manage.py migrate --noinput;
       (setsid nohup python manage.py seed_from_chain --from-block 11028500 > /tmp/seed.log 2>&1 < /dev/null &);
       echo "boot: migrate done, seed detached, starting web on $PORT";
       exec gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
