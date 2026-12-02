@@ -34,7 +34,7 @@
                     <td class="px-5 py-4"><span class="badge badge-refunded">{{ attack.response }}</span></td>
                     <td class="px-5 py-4">
                         {% if attack.tx %}
-                        <a class="hash text-ink underline underline-offset-4 hover:decoration-white" href="/proof/tx/{{ attack.tx }}/">{{ attack.tx|truncatechars:26 }}</a>
+                        <a class="hash text-ink underline underline-offset-4 hover:decoration-white block truncate max-w-[160px]" title="{{ attack.tx }}" href="/proof/tx/{{ attack.tx }}/">{{ attack.tx|truncatechars:16 }}</a>
                         {% else %}
                         <span class="text-muted">recorded in the keeper log</span>
                         {% endif %}
@@ -70,4 +70,7 @@
         Full log and method in <span class="hash">docs/proofs/keeper-2026-11-23.md</span>.
     </p>
 </div>
+<script>
+document.querySelectorAll(".hash").forEach((el) => { el.style.cursor = "pointer"; el.title = "Click to copy"; el.addEventListener("click", async () => { try { await navigator.clipboard.writeText(el.textContent.trim()); const o = el.textContent; el.textContent = "Copied ✓"; setTimeout(() => el.textContent = o, 1200); } catch {} }); });
+</script>
 {% endblock %}

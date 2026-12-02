@@ -101,6 +101,7 @@ def listing_detail(request, listing_id: int):
             "marketplace_address": os.getenv("SWEEFT_MARKETPLACE_ADDRESS", ""),
             "marketplace_factory_address": os.getenv("SWEEFT_MARKETPLACE_DEPOSIT_FACTORY_ADDRESS", "") or "0xe40Ad347deFda0C18e1484cEeEA910439B9A9C9c",
             "is_seller": is_seller,
+            "wallet_evm": str(wallet.get("evm") or ""),
         },
     )
 

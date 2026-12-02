@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 from datetime import datetime, timezone as dt_timezone
+from pathlib import Path
 
 from apps.commerce.models import Order
 from apps.escrow.models import Escrow
@@ -151,13 +152,37 @@ def _catalog_entry(uri: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _local_metadata(expected_hash_hex: str) -> dict:
+    """Read listing metadata written by this instance's /api metadata endpoint.
+
+    Self-fetching the absolute URI over HTTP routinely fails on ephemeral
+    hosts (origin not booted yet, host mapping), which loses the title.
+    The bytes on disk are the same bytes whose hash is on-chain.
+    """
+    try:
+        from django.conf import settings
+
+        digest = expected_hash_hex.lower().removeprefix("0x")
+        path = Path(settings.MEDIA_ROOT) / "listing-metadata" / f"{digest}.json"
+        raw = path.read_bytes()
+        if "0x" + hashlib.sha256(raw).hexdigest() != expected_hash_hex.lower():
+            return {}
+        return json.loads(raw)
+    except Exception:
+        return {}
+
+
 def _fetch_verified_metadata(uri: str, expected_hash_hex: str, *, timeout: int = 8) -> dict:
     """Fetch listing metadata and verify it against the on-chain hash.
 
-    Returns {} when the fetch fails or the bytes do not hash to the anchored
+    Local files first (the instance that created the listing), then HTTP.
+    Returns {} when both fail or the bytes do not hash to the anchored
     value — a mismatched listing keeps its placeholder title and is never
     presented as verified content.
     """
+    local = _local_metadata(expected_hash_hex)
+    if local.get("title"):
+        return local
     if not uri:
         return {}
     try:
@@ -212,11 +237,17 @@ def _handle_listing_created(event) -> dict:
     if not metadata.get("title"):
         metadata = _catalog_entry(metadata_uri)
 
+    title = str(metadata.get("title") or f"Listing #{args['listingId']}")[:200]
+    listing = Listing.objects.filter(on_chain_id=int(args["listingId"])).first()
+    # Never downgrade a resolved title on a later (re)sync.
+    if listing is not None and not listing.title.startswith("Listing #") and title.startswith("Listing #"):
+        title = listing.title
+
     listing, created = Listing.objects.update_or_create(
         on_chain_id=int(args["listingId"]),
         defaults={
             "seller": _participant_for(args["seller"]),
-            "title": str(metadata.get("title") or f"Listing #{args['listingId']}")[:200],
+            "title": title,
             "description": str(metadata.get("description") or ""),
             "price_uqor": _wei_to_uqor(args["price"]),
             "quantity": int(args["quantity"]),

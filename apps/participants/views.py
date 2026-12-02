@@ -11,6 +11,14 @@ from apps.oracle.models import FulfilmentEvidence
 
 def dashboard(request):
     address = request.GET.get("address", "").strip()
+    mine = (request.GET.get("mine", "") == "1") or bool(
+        (request.session.get("wallet_account") or {}).get("evm")
+    )
+    if not address and mine:
+        address = (request.session.get("wallet_account") or {}).get("evm", "")
+
+    all_escrows = Escrow.objects.all().count()
+    all_listings = Listing.objects.all().count()
 
     escrows = Escrow.objects.select_related("buyer", "seller", "order").order_by("-created_at")
     listings = Listing.objects.select_related("seller").order_by("-created_at")
@@ -28,5 +36,8 @@ def dashboard(request):
         "evidence": evidence[:50],
         "escrow_count": escrows.count(),
         "listing_count": listings.count(),
+        "all_escrows": all_escrows,
+        "all_listings": all_listings,
+        "filtered": bool(address),
     }
     return render(request, "dashboard/index.html", context)

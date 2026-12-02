@@ -13,7 +13,7 @@ black/85). Scene label top-left, small caps.
 ## Scene 1 — Opening (0:00–0:15, 15s)
 
 Action. `goto(BASE + '/')`; wait for "The whole deal, secured on-chain.";
-scroll hero top → vault stats line, hold 3s on "87 listings live · 10 escrows settled".
+scroll hero top → vault stats line, hold 3s on the seeded totals line (160 listings / 21 escrows).
 Caption: "Sweeft secures the whole deal — where you buy/sell, how you pay/get paid,
 and how items are received/sent. Post-quantum proof at every leg."
 Label: "01 · THE DEAL"
@@ -81,9 +81,9 @@ Label: "07 · BACKSTOP"
 ## Scene 8 — Closing card (2:45–2:55, 10s)
 
 Action. Replace page content with a plain centered card (no nav): the title,
-vault address (EVM + qor1), demo URL. Hold full 10s, no cursor moves.
+vault address (EVM only), demo URL. Hold full 10s, no cursor moves.
 Caption: "Sweeft — post-quantum commerce on QoreChain.
-Live on Diana (EVM 9800). Vault 0x7B6e…1Cdbc. Demo:
+Live on Diana (EVM 9800). Vault 0xE0Cf…cb48c (v11). Demo:
 https://sweeft-qorechain.onrender.com/"
 Label: none.
 
@@ -91,7 +91,7 @@ Label: none.
 
 - [ ] Duration ≤ 3:00 (target 2:50); 720p+; captions readable at 480p
 - [ ] No wallet link, private key, seed phrase, or token visible anywhere
-- [ ] Every hash/address on screen matches live README claims (v10 vault,
+- [ ] Every hash/address on screen matches live README claims (v11 vault 0xE0Cf…,
       quote 0xb1ddf102…, release 0x84faffa…)
 - [ ] YouTube Unlisted (not Public); link placed where the submission form asks
 - [ ] Demo reachable on the Render URL (warm it ~2 min before upload — first

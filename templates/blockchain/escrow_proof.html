@@ -63,12 +63,15 @@
     <div class="rounded-xl border border-line bg-black/60 p-5">
         <h2 class="text-sm font-semibold text-ink">Transactions</h2>
         <dl class="mt-2 space-y-1 text-xs">
-            {% if escrow.create_tx %}<dt class="text-muted">created</dt><dd><a class="hash text-accent hover:text-accent" href="{% url 'blockchain:tx_proof' escrow.create_tx %}">{{ escrow.create_tx|truncatechars:26 }}</a></dd>{% endif %}
-            {% if escrow.release_tx %}<dt class="text-muted">released</dt><dd><a class="hash text-accent hover:text-accent" href="{% url 'blockchain:tx_proof' escrow.release_tx %}">{{ escrow.release_tx|truncatechars:26 }}</a></dd>{% endif %}
-            {% if escrow.refund_tx %}<dt class="text-muted">refunded</dt><dd><a class="hash text-neutral-300 hover:text-white" href="{% url 'blockchain:tx_proof' escrow.refund_tx %}">{{ escrow.refund_tx|truncatechars:26 }}</a></dd>{% endif %}
+            {% if escrow.create_tx %}<dt class="text-muted">created</dt><dd class="max-w-[220px] overflow-hidden"><a class="hash text-accent hover:text-accent block truncate" title="{{ escrow.create_tx }}" href="{% url 'blockchain:tx_proof' escrow.create_tx %}">{{ escrow.create_tx|truncatechars:18 }}</a></dd>{% endif %}
+            {% if escrow.release_tx %}<dt class="text-muted">released</dt><dd class="max-w-[220px] overflow-hidden"><a class="hash text-accent hover:text-accent block truncate" title="{{ escrow.release_tx }}" href="{% url 'blockchain:tx_proof' escrow.release_tx %}">{{ escrow.release_tx|truncatechars:18 }}</a></dd>{% endif %}
+            {% if escrow.refund_tx %}<dt class="text-muted">refunded</dt><dd class="max-w-[220px] overflow-hidden"><a class="hash text-neutral-300 hover:text-white block truncate" title="{{ escrow.refund_tx }}" href="{% url 'blockchain:tx_proof' escrow.refund_tx %}">{{ escrow.refund_tx|truncatechars:18 }}</a></dd>{% endif %}
         </dl>
     </div>
 </div>
 
 <div class="mt-6"><a href="{% url 'escrow:detail' escrow.on_chain_id %}" class="text-xs text-accent hover:text-accent">← Back to escrow</a></div>
+<script>
+document.querySelectorAll(".hash").forEach((el) => { el.style.cursor = "pointer"; el.title = "Click to copy"; el.addEventListener("click", async () => { try { await navigator.clipboard.writeText(el.textContent.trim()); const o = el.textContent; el.textContent = "Copied ✓"; setTimeout(() => el.textContent = o, 1200); } catch {} }); });
+</script>
 {% endblock %}

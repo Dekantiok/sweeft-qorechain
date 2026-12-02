@@ -6,7 +6,14 @@
 <div class="flex items-center justify-between">
     <div>
         <h1 class="font-serif text-[28px] leading-[1.1] lg:text-[34px]">Dashboard</h1>
-        <p class="mt-1 text-sm text-muted">{{ escrow_count }} escrow{{ escrow_count|pluralize }} · {{ listing_count }} listing{{ listing_count|pluralize }}: projected from on-chain events</p>
+        <p class="mt-1 text-sm text-muted">{% if filtered %}Your activity — {% endif %}{{ escrow_count }} escrow{{ escrow_count|pluralize }} · {{ listing_count }} listing{{ listing_count|pluralize }}: projected from on-chain events</p>
+        <p class="mt-1 text-xs text-muted">
+          {% if filtered %}
+            <a href="/dashboard/" class="underline">Show all activity</a> · {{ all_escrows }} escrows / {{ all_listings }} listings on chain
+          {% else %}
+            Showing all activity. <a href="/dashboard/?mine=1" class="underline">Show my activity only</a>
+          {% endif %}
+        </p>
     </div>
     <button hx-post="/api/indexer/sync/" hx-swap="none"
             data-reload-on-success

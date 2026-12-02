@@ -56,14 +56,14 @@
         @apply inline-flex items-center justify-center rounded-full text-[13px] text-ink underline decoration-line underline-offset-[5px] transition-colors hover:decoration-accent;
     }
 
-    /* Panels and cards — soft edges */
-    .panel { @apply rounded-2xl border border-line bg-black/60; }
+    /* Panels and cards — soft edges; hashes never overflow the card */
+    .panel { @apply rounded-2xl border border-line bg-black/60 overflow-hidden; }
     .panel-head {
         @apply flex h-10 items-center justify-between gap-3 rounded-t-2xl border-b border-line px-4 text-[13px] text-ink;
     }
     .panel-head::before { content: "[ "; color: #71717a; }
     .panel-head::after { content: " ]"; color: #71717a; }
-    .card { @apply rounded-xl border border-line bg-black/60 p-5 transition-colors; }
+    .card { @apply rounded-xl border border-line bg-black/60 p-5 transition-colors overflow-hidden; }
     .card:hover { border-color: #52525b; }
 
     /* Forms (kit.tsx: INPUT / Field) — soft edges */

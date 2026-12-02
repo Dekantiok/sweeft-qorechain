@@ -144,7 +144,8 @@ buyButton?.addEventListener("click", async () => {
         buyButton.textContent = "Purchased: syncing…";
         setTimeout(async () => {
             await fetch("/api/indexer/sync/", { method: "POST" });
-            location.href = "/dashboard/";
+            const _w = "{{ wallet_evm|escapejs }}";
+            location.href = _w ? ("/dashboard/?address=" + _w) : "/dashboard/";
         }, 4000);
         console.log("purchase tx:", funding.spendTx);
     } catch (err) {
