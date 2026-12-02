@@ -1,9 +1,7 @@
 # Build-page update — paste-ready profile for build.qorechain.io/p/sweeft
 
-**Why:** the live build page still shows the old copy ("136 tests, Stage 6, MetaMask EVM lane,
-vault 0x820C…"). Judges land there before the repo. Sync the project page with the text below
-(About + How it's made).
-**Note:** build.qorechain.io has no in-repo sync — update it from the project dashboard/“My space”.
+**Live state (2 Dec 2026):** the build page at `https://build.qorechain.io/p/sweeft` already shows v11, 227 tests + Stage 9. This file is the canonical copy — keep it in sync with what you paste. No in-repo sync exists on build.qorechain.io; update from My space.
+**Supersedes:** `docs/archive/BUILD_PAGE_UPDATE-2026-12-01-pre-stage9.md` (said v11 unaudited — wrong after Stage 9 closed 1 Dec).
 
 ## About (paste)
 
@@ -29,22 +27,18 @@ Contracts (Solidity, Foundry, **227 tests passing**, incl. invariant/fuzz/advers
 
 App: Django monolith; chain is the source of truth, DB is a projection. QoreX login = ML-DSA-87 challenge against the registered key. **Every browser action runs natively** (QoreX native `signAndBroadcast`, hybrid-signed `MsgCrossVMCall`) — no MetaMask, no EVM windows in the UI; `sync_native` indexes native calls. AI assistant via the Meta Model API through server-side tools; the model can never supply a wallet or authorize spending; without `MODEL_API_KEY` it runs in an explicitly labeled demo mode.
 
-Quality gates: 213 Django tests (incl. replay-safety, mandate, verify-page regression) + CI (Foundry, Django, Slither/pip-audit). **QCAI audit: 78/100 MEDIUM on live v10 (Stage 8, 28 Nov 2026)**; **v11 is unaudited (Stage 9 pending)** — every finding mapped in `docs/AUDIT.md`; report PDF in-repo. Reusable packages ship with the repo: Foundry contracts, a Python client, and a read-only MCP server.
+Quality gates: 213 Django tests (incl. replay-safety, mandate, verify-page regression) + CI (Foundry, Django, Slither/pip-audit). **QCAI audit: 72/100 HIGH on live v11 (Stage 9, 1 Dec 2026)**; 6 of 7 findings false-positive/already-fixed (AUDIT.md Stage 9), D-1…D-5 hygiene for v12, no fund-loss path — every finding mapped in `docs/AUDIT.md`, `docs/audit/stage-9/`; report PDF in-repo. Prior best 78/100 MEDIUM on v10 (Stage 8, 28 Nov 2026). Reusable packages ship with the repo: Foundry contracts, a Python client, and a read-only MCP server.
 
 Stack: Solidity + Foundry, Django, PostgreSQL (SQLite demo), QoreChain Diana (EVM 9800), QoreX native only.
 
-Live data is seeded team-wallet testnet activity (160 listings, 21 escrows across all lifecycle states — the app labels it "Seeded demo"), with native-lane listings #107–160 and the discounted quote settlement #2 (0.05 vs 0.06 QOR, `0xb1ddf102…`) proven on-chain.
+Live data is seeded team-wallet testnet activity (160 listings, 21 escrows across all lifecycle states — the app labels it "Seeded demo"), with native-lane listings #107–160, the discounted quote settlement #2 (0.05 vs 0.06 QOR, `0xb1ddf102…`, v10), the v11 native vertical (escrow #3, 0.9 QOR, `purchaseFromDeposit`, `35d72ddd…`) and the PQ-login proof (`F6FEC2DC…`) proven on-chain.
 
 ## Numbers — already embedded, no separate field
 
-The project page has no stats field (only About + How it's made render). The key
-figures are already woven into the copy above: 160 listings / 21 escrows, 227+213 tests,
-223/223 reverify, QCAI 78/100 on v10 (v11 unaudited), quote settlement #2. If the edit form
-offers a short-description/tagline field, use: "Post-quantum commerce on QoreChain — PQ-gated
-escrow, on-chain listings, oracle attestations, staked disputes, stake-weighted DAO, and a
-mandate-capped AI. Live on Diana (testnet)."
+The project page has no stats field (only About + How it's made render). The key figures are already woven into the copy above: 160 listings / 21 escrows, 227+213 tests, 223/223 reverify, QCAI 72/100 HIGH on v11 (Stage 9; 78/100 MEDIUM on v10), quote settlement #2 + v11 native vertical. If the edit form offers a short-description/tagline field, use: "Post-quantum commerce on QoreChain — PQ-gated escrow, on-chain listings, oracle attestations, staked disputes, stake-weighted DAO, and a mandate-capped AI. Live on Diana (testnet)."
 
 ## After pasting
-- [ ] Confirm the page no longer mentions MetaMask/136 tests/Stage 6
-- [ ] Confirm category = Post-Quantum dApp, AI-native tick on, country set (NG/MEA), testnet address + GitHub + X connected
-- [ ] Confirm the demo URL and repo link still resolve
+
+- [ ] Confirm the page matches this file (v11 vault `0xE0Cf…cb48c`, 227 tests, Stage 9 72 HIGH, no MetaMask/136/Stage 6/v10-unaudited remnant)
+- [ ] Confirm category = Post-Quantum dApp, AI-native tick on, country set (NG/MEA), testnet addresses + GitHub + X connected
+- [ ] Confirm the demo URL (`https://sweeft-qorechain.onrender.com/`) and repo link still resolve

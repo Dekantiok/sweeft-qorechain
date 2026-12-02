@@ -332,12 +332,13 @@ Verified locally: production settings (sqlite + gunicorn) serve pages, `/static/
 
 ## Documentation
 
-- [`docs/AUDIT.md`](docs/AUDIT.md) — QCAI audit (Stages 1–8) plus the response to the external security review (v5 hardening, finding by finding), adversarial test record, adversary tiers and known limitations
+- [`docs/AUDIT.md`](docs/AUDIT.md) — QCAI audit (Stages 1–9; Stage 9 72/100 HIGH on v11, 1 Dec 2026) plus the response to the external security review (v5 hardening, finding by finding), adversarial test record, adversary tiers and known limitations
 - [`docs/deployments.md`](docs/deployments.md) — testnet deployment record (v5–v11, roles, E2E evidence)
-- [`docs/proofs/`](docs/proofs/) — live testnet transaction inventory and the keeper attack log
+- [`docs/proofs/`](docs/proofs/) — live testnet transaction inventory (v5 + v11 appended 2 Dec) and the keeper attack log (hashes completed 2 Dec)
+- [`docs/submission-video-script.md`](docs/submission-video-script.md) — submission video script (silent, caption-only, incl. v11 native vertical Scene 3b); pre-v11 version archived at `docs/archive/submission-video-script-2026-12-01-pre-v11.md`
 - [`AI_USAGE.md`](AI_USAGE.md) — how AI was used during development
-- [`docs/PRE_SUBMISSION_CHECKLIST.md`](docs/PRE_SUBMISSION_CHECKLIST.md) — prize-rules checklist before the Dec 2 submission deadline
-- [`docs/BUILD_PAGE_UPDATE.md`](docs/BUILD_PAGE_UPDATE.md) — paste-ready profile for build.qorechain.io
+- [`docs/BUILD_PAGE_UPDATE.md`](docs/BUILD_PAGE_UPDATE.md) — canonical paste-ready profile for build.qorechain.io (Stage 9 current)
+- [`docs/archive/`](docs/archive/README.md) — superseded pre-submission checklist + pre-Stage-9 profile (kept for history; do not paste from here)
 
 ## Credits
 
@@ -347,7 +348,7 @@ Sweeft is an original build for Build Before Q-Day. Libraries, kits and referenc
 - Contract development: Foundry / forge-std; the Vault follows the QoreChain `QDayVault` reference pattern (see `AI_USAGE.md`)
 - Backend: Django, PostgreSQL/SQLite, gunicorn + WhiteNoise, `web3.py`, `cosmpy`
 - AI: Meta Model API (OpenAI-SDK-compatible client) for the commerce assistant
-- Audits: QCAI automated reports (Stages 1–8, see `docs/AUDIT.md`)
+- Audits: QCAI automated reports (Stages 1–9, see `docs/AUDIT.md`; Stage 9 72/100 HIGH on v11)
 
 ## Licence
 

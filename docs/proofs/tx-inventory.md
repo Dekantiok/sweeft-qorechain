@@ -46,4 +46,19 @@ in-contract `pqcVerify` check (the release signature), not the tx signature.
 | `0xe83c6901569955041f29bf219d15124bcd50ecfc6f7eb930d853c1cd11b477d6` | SweeftDisputeBoard | {'source': 'evm', 'status': 1, 'block': 10547572} |
 | `0xeb4a1100b20be48acd41099a2f9cc9ef3b316f5e2c013db244e477a9a9f3e0c3` | SweeftDAO | {'source': 'evm', 'status': 1, 'block': 10385774} |
 
-Total deployment transactions inventoried: **39**
+Total deployment transactions inventoried: **39** (v5 era, blocks 10385774–10548000).
+
+### v11 appended (30 Nov–2 Dec 2026, live Diana — see `docs/deployments.md`)
+
+| Tx hash | Action | Chain record |
+|---|---|---|
+| `413aff199e04c04284b34f379a4506a62e7b2ab5404125b98d9748eae9727987` | v11 verifier registration (`addVerifier` 0x9E97…) to registry `0x126d…6760` | cosmos-native, code 0 (30 Nov 2026) |
+| `35d72ddbb83ac223a83c68c11f63c9f2423ac3623b89a43e6218246286e2dd39` | v11 native `purchaseFromDeposit` (escrow #3, 0.9 QOR, Completed vertical via `tools/e2e_vertical_v11.py`) | cosmos-native, code 0; decodes to kind + sold-state at `/verify/` (1 Dec 2026) |
+| `F6FEC2DCB424B0CAFE9FFC8263409F3C733245F7905CE94F13367BF86E3A6990` | v11 PQ wallet login proof (1 uqor self-send, memo `sweeft-login:c8ded6df…`, possession after rotation) | cosmos-native, code 0, Render 1 Dec 2026 (`/api/wallet/verify/` 200) |
+| `0xb1ddf102d2bc65061ecfb231ce5fa3e1a023608c0c7b05c0b302a28a3aa6345b` | v10 seller-quote settlement (listing #2, 0.05 vs 0.06 QOR; kept as clearest quote proof) | evm, code 0 (28 Nov 2026, v10) |
+| `0x84faffae2324ba1ec62718a5ea5a35d1010398f039dfbf4266ac49bd06e45139` | v9 PQ-gated release (escrow #1, Completed) | evm, code 0 (kept as release reference) |
+| `0xafde26a0345a35f26a9d231b289682a0069ead63465efd900f22b04394956361` / `0x10e2fb73ea43e311bb7ed67391a2a5bb7fbee7a6380788ac0c9e695526a16825` | Wrong-key / tampered-amount release attempts (status 0) — see `docs/proofs/keeper-2026-11-23.md` | evm, reverted |
+
+Deployments for v11 stack (Vault `0xE0Cf…cb48c`, Marketplace `0xcCc3…E49`, Registry `0x126d…6760`, DisputeBoard `0x9Ccc…772`, DAO2 `0xE182…B4`, DepositVaultFactory ×4) are in `docs/deployments.md` § v11 — `DeployV11Dao.s.sol` + `DeployStack.s.sol` broadcast records and read-back verification are not in this v5-era inventory table; RUN `tools/reverify.py` (223 passed) for the full hash reconciliation.
+
+Total inventoried with v11 appended: **45**.
