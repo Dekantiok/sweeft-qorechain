@@ -1,0 +1,786 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 10240
+>>
+stream
+0.5670000000000001 w
+0 G
+BT
+/F1 22 Tf
+25.2999999999999972 TL
+0.063 0.725 0.506 rg
+39.6850393700787407 785.1970866141732586 Td
+(QoreChain AI) Tj
+ET
+BT
+/F1 16 Tf
+18.3999999999999986 TL
+0.157 g
+39.6850393700787407 756.8506299212598378 Td
+(Security Audit Report) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 728.5041732283464171 Td
+(Generated: 12/1/2026, 2:07:33 PM) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 700.15771653543311 Td
+(Blockchain: ethereum) Tj
+ET
+0.78 G
+39.6850393700787407 685.9844881889763428 m
+555.5905511811024553 685.9844881889763428 l
+S
+BT
+/F1 12 Tf
+13.7999999999999989 TL
+0. g
+39.6850393700787407 657.6380314960629221 Td
+(Audit Overview) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 629.291574803149615 Td
+(Overall Security Score: 72/100) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 615.1183464566928478 Td
+(Risk Level: HIGH) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 600.9451181102361943 Td
+(Quantum Readiness: not scored for this setting) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 586.7718897637794271 Td
+(Total Vulnerabilities: 7) Tj
+ET
+BT
+/F1 12 Tf
+13.7999999999999989 TL
+0. g
+39.6850393700787407 544.2522047244094665 Td
+(Executive Summary) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.235 g
+39.6850393700787407 515.9057480314959321 Td
+(This audit identified several high-risk issues including potential reentrancy vulnerabilities in the funds release path) Tj
+T* (and missing access controls on critical functions. Medium severity issues include potential integer overflows in fee) Tj
+T* (calculations and unchecked return values from external calls. The contracts demonstrate good security practices in) Tj
+T* (areas like PQC verification and credits-only settlement but require improvements in access control and error) Tj
+T* (handling.) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.78 G
+0.5670000000000001 w
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+40. 416.69314960629913 75.6884932965013206 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+45. 403.1931496062991869 Td
+(Vulnerability) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+115.6884932965013206 416.69314960629913 48.6000000000000014 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+120.6884932965013064 403.1931496062991869 Td
+(Severity) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+164.2884932965013434 416.69314960629913 181.107527688372528 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+169.2884932965013149 403.1931496062991869 Td
+(Location) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+345.3960209848738714 416.69314960629913 209.8839790151338889 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+350.3960209848738714 403.1931496062991869 Td
+(Recommendation) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 395.1931496062991869 75.6884932965013206 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 382.5431496062992096 Td
+(Potential) Tj
+T* (Reentrancy in) Tj
+T* (Funds Release) Tj
+T* (Path) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+115.6884932965013206 395.1931496062991869 48.6000000000000014 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+120.6884932965013064 382.5431496062992096 Td
+(HIGH) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+164.2884932965013434 395.1931496062991869 181.107527688372528 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+169.2884932965013149 382.5431496062992096 Td
+(SweeftVault.sol:release\(\)) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+345.3960209848738714 395.1931496062991869 209.8839790151338889 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+350.3960209848738714 382.5431496062992096 Td
+(Ensure all external calls in _settleRelease are) Tj
+T* (properly secured and consider using a more) Tj
+T* (robust reentrancy protection mechanism.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 343.7931496062992096 75.6884932965013206 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 331.1431496062992892 Td
+(Missing Access) Tj
+T* (Control on) Tj
+T* (Critical) Tj
+T* (Functions) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+115.6884932965013206 343.7931496062992096 48.6000000000000014 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+120.6884932965013064 331.1431496062992892 Td
+(HIGH) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+164.2884932965013434 343.7931496062992096 181.107527688372528 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+169.2884932965013149 331.1431496062992892 Td
+(SweeftVault.sol:setDisputeBoard\(\),) Tj
+T* (setMarketplace\(\), setDepositFactory\(\)) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+345.3960209848738714 343.7931496062992096 209.8839790151338889 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+350.3960209848738714 331.1431496062992892 Td
+(Add additional validation checks and ensure these) Tj
+T* (functions are properly restricted to authorized) Tj
+T* (entities.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 292.3931496062991755 75.6884932965013206 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 279.7431496062991982 Td
+(Potential) Tj
+T* (Overflow in Fee) Tj
+T* (Calculation) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+115.6884932965013206 292.3931496062991755 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+120.6884932965013064 279.7431496062991982 Td
+(MEDIUM) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+164.2884932965013434 292.3931496062991755 181.107527688372528 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+169.2884932965013149 279.7431496062991982 Td
+(SweeftVault.sol:_feeForAmount\(\)) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+345.3960209848738714 292.3931496062991755 209.8839790151338889 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+350.3960209848738714 279.7431496062991982 Td
+(Add explicit overflow checks and validate inputs) Tj
+T* (before performing arithmetic operations.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 251.3431496062991357 75.6884932965013206 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 238.6931496062992437 Td
+(Unchecked) Tj
+T* (Return Values) Tj
+T* (from External) Tj
+T* (Calls) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+115.6884932965013206 251.3431496062991357 48.6000000000000014 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+120.6884932965013064 238.6931496062992437 Td
+(MEDIUM) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+164.2884932965013434 251.3431496062991357 181.107527688372528 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+169.2884932965013149 238.6931496062992437 Td
+(SweeftVault.sol:withdrawCredits\(\),) Tj
+T* (_requirePqcSignature\(\),) Tj
+T* (_requireCarrierSignature\(\),) Tj
+T* (_requireVerifierSignature\(\)) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+345.3960209848738714 251.3431496062991357 209.8839790151338889 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+350.3960209848738714 238.6931496062992437 Td
+(Implement proper return value checking and revert) Tj
+T* (on failure for all external calls.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 199.9431496062991016 75.6884932965013206 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 187.2931496062991528 Td
+(Potential Oracle) Tj
+T* (Manipulation) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+115.6884932965013206 199.9431496062991016 48.6000000000000014 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+120.6884932965013064 187.2931496062991528 Td
+(MEDIUM) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+164.2884932965013434 199.9431496062991016 181.107527688372528 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+169.2884932965013149 187.2931496062991528 Td
+(SweeftVault.sol:attestEvidence\(\),) Tj
+T* (_verifierThreshold\(\)) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+345.3960209848738714 199.9431496062991016 209.8839790151338889 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+350.3960209848738714 187.2931496062991528 Td
+(Implement additional verification mechanisms and) Tj
+T* (consider multi-source oracle validation.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 169.2431496062990846 75.6884932965013206 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 156.5931496062991073 Td
+(Unbounded) Tj
+T* (Loop in Panel) Tj
+T* (Drawing) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+115.6884932965013206 169.2431496062990846 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+120.6884932965013064 156.5931496062991073 Td
+(LOW) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+164.2884932965013434 169.2431496062990846 181.107527688372528 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+169.2884932965013149 156.5931496062991073 Td
+(SweeftDisputeBoard.sol:_drawPanel\(\)) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+345.3960209848738714 169.2431496062990846 209.8839790151338889 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+350.3960209848738714 156.5931496062991073 Td
+(Consider implementing stricter limits on panel) Tj
+T* (drawing attempts and provide clear documentation) Tj
+T* (on expected pool sizes.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 128.1931496062990732 75.6884932965013206 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 115.5431496062991528 Td
+(Missing ERC) Tj
+T* (Standards) Tj
+T* (Implementation) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+115.6884932965013206 128.1931496062990732 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+120.6884932965013064 115.5431496062991528 Td
+(LOW) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+164.2884932965013434 128.1931496062990732 181.107527688372528 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+169.2884932965013149 115.5431496062991528 Td
+(SweeftVault.sol) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+345.3960209848738714 128.1931496062990732 209.8839790151338889 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+350.3960209848738714 115.5431496062991528 Td
+(Consider implementing relevant ERC standards if) Tj
+T* (interoperability with other systems is desired.) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.78 G
+0. w
+0.78 G
+0.5670000000000001 w
+0.78 G
+0.5670000000000001 w
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.588 g
+227.5977952755905562 19.8427559055116944 Td
+(Page 1 of 1 - Powered by QoreChain AI) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R ]
+/Count 1
+>>
+endobj
+5 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+6 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 5 0 R
+/F2 6 0 R
+/F3 7 0 R
+/F4 8 0 R
+/F5 9 0 R
+/F6 10 0 R
+/F7 11 0 R
+/F8 12 0 R
+/F9 13 0 R
+/F10 14 0 R
+/F11 15 0 R
+/F12 16 0 R
+/F13 17 0 R
+/F14 18 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+19 0 obj
+<<
+/Producer (jsPDF 4.0.0)
+/CreationDate (D:20261201140733+01'00')
+>>
+endobj
+20 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 21
+0000000000 65535 f 
+0000010445 00000 n 
+0000012262 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000010502 00000 n 
+0000010627 00000 n 
+0000010757 00000 n 
+0000010890 00000 n 
+0000011027 00000 n 
+0000011150 00000 n 
+0000011279 00000 n 
+0000011411 00000 n 
+0000011547 00000 n 
+0000011675 00000 n 
+0000011802 00000 n 
+0000011931 00000 n 
+0000012064 00000 n 
+0000012166 00000 n 
+0000012510 00000 n 
+0000012596 00000 n 
+trailer
+<<
+/Size 21
+/Root 20 0 R
+/Info 19 0 R
+/ID [ <A60118B6CFAB46B02C0FC8A4DC7109EC> <A60118B6CFAB46B02C0FC8A4DC7109EC> ]
+>>
+startxref
+12700
+%%EOF

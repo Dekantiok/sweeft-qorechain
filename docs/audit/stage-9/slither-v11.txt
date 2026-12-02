@@ -1,0 +1,428 @@
+'forge clean' running (wd: /root/projects/sweeft-qorechain/contracts)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /root/projects/sweeft-qorechain/contracts)
+INFO:Detectors:
+Detector: arbitrary-send-eth
+SweeftDAO2._payTreasury(uint256) (src/SweeftDAO2.sol#489-493) sends eth to arbitrary user
+	Dangerous calls:
+	- (ok,None) = treasury.call{value: amount}() (src/SweeftDAO2.sol#491)
+SweeftDisputeBoard._send(address,uint256) (src/SweeftDisputeBoard.sol#860-864) sends eth to arbitrary user
+	Dangerous calls:
+	- (ok,None) = address(to).call{value: amount}() (src/SweeftDisputeBoard.sol#862)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#functions-that-send-ether-to-arbitrary-destinations
+INFO:Detectors:
+Detector: reentrancy-eth
+Reentrancy in SweeftDisputeBoard._finalizeAppeal(uint256,SweeftDisputeBoard.Dispute,bool) (src/SweeftDisputeBoard.sol#696-754):
+	External calls:
+	- _payoutFirstRound(disputeId,d) (src/SweeftDisputeBoard.sol#724)
+		- (ok,None) = address(to).call{value: amount}() (src/SweeftDisputeBoard.sol#862)
+	State variables written after the call(s):
+	- d.appealRewardPerVoter = perVoter (src/SweeftDisputeBoard.sol#732)
+	SweeftDisputeBoard.disputes (src/SweeftDisputeBoard.sol#206) can be used in cross function reentrancies:
+	- SweeftDisputeBoard._openDisputeCommon(uint256,SweeftVault.Escrow,uint256) (src/SweeftDisputeBoard.sol#437-463)
+	- SweeftDisputeBoard.appealFromDeposit(uint256) (src/SweeftDisputeBoard.sol#332-355)
+	- SweeftDisputeBoard.appealInfo(uint256) (src/SweeftDisputeBoard.sol#961-988)
+	- SweeftDisputeBoard.appealMembers(uint256) (src/SweeftDisputeBoard.sol#1002-1004)
+	- SweeftDisputeBoard.checkpointAppealSeed(uint256) (src/SweeftDisputeBoard.sol#482-491)
+	- SweeftDisputeBoard.checkpointSeed(uint256) (src/SweeftDisputeBoard.sol#470-479)
+	- SweeftDisputeBoard.drawAppealPanel(uint256) (src/SweeftDisputeBoard.sol#633-658)
+	- SweeftDisputeBoard.getDispute(uint256) (src/SweeftDisputeBoard.sol#920-959)
+	- SweeftDisputeBoard.hasVoted(uint256,address) (src/SweeftDisputeBoard.sol#990-992)
+	- SweeftDisputeBoard.memberCount(uint256) (src/SweeftDisputeBoard.sol#994-996)
+	- SweeftDisputeBoard.memberRound(uint256,address) (src/SweeftDisputeBoard.sol#1006-1008)
+	- SweeftDisputeBoard.members(uint256) (src/SweeftDisputeBoard.sol#998-1000)
+	- SweeftDisputeBoard.resolverReward(uint256,address) (src/SweeftDisputeBoard.sol#871-875)
+	- SweeftDisputeBoard.selectPanel(uint256) (src/SweeftDisputeBoard.sol#497-520)
+	- d.appealBond = 0 (src/SweeftDisputeBoard.sol#740)
+	SweeftDisputeBoard.disputes (src/SweeftDisputeBoard.sol#206) can be used in cross function reentrancies:
+	- SweeftDisputeBoard._openDisputeCommon(uint256,SweeftVault.Escrow,uint256) (src/SweeftDisputeBoard.sol#437-463)
+	- SweeftDisputeBoard.appealFromDeposit(uint256) (src/SweeftDisputeBoard.sol#332-355)
+	- SweeftDisputeBoard.appealInfo(uint256) (src/SweeftDisputeBoard.sol#961-988)
+	- SweeftDisputeBoard.appealMembers(uint256) (src/SweeftDisputeBoard.sol#1002-1004)
+	- SweeftDisputeBoard.checkpointAppealSeed(uint256) (src/SweeftDisputeBoard.sol#482-491)
+	- SweeftDisputeBoard.checkpointSeed(uint256) (src/SweeftDisputeBoard.sol#470-479)
+	- SweeftDisputeBoard.drawAppealPanel(uint256) (src/SweeftDisputeBoard.sol#633-658)
+	- SweeftDisputeBoard.getDispute(uint256) (src/SweeftDisputeBoard.sol#920-959)
+	- SweeftDisputeBoard.hasVoted(uint256,address) (src/SweeftDisputeBoard.sol#990-992)
+	- SweeftDisputeBoard.memberCount(uint256) (src/SweeftDisputeBoard.sol#994-996)
+	- SweeftDisputeBoard.memberRound(uint256,address) (src/SweeftDisputeBoard.sol#1006-1008)
+	- SweeftDisputeBoard.members(uint256) (src/SweeftDisputeBoard.sol#998-1000)
+	- SweeftDisputeBoard.resolverReward(uint256,address) (src/SweeftDisputeBoard.sol#871-875)
+	- SweeftDisputeBoard.selectPanel(uint256) (src/SweeftDisputeBoard.sol#497-520)
+	- rewardPool += perVoter * voters (src/SweeftDisputeBoard.sol#733)
+	SweeftDisputeBoard.rewardPool (src/SweeftDisputeBoard.sol#203) can be used in cross function reentrancies:
+	- SweeftDisputeBoard.receiveFeeShare() (src/SweeftDisputeBoard.sol#210-213)
+	- SweeftDisputeBoard.rewardPool (src/SweeftDisputeBoard.sol#203)
+	- rewardPool += d.appealBond (src/SweeftDisputeBoard.sol#737)
+	SweeftDisputeBoard.rewardPool (src/SweeftDisputeBoard.sol#203) can be used in cross function reentrancies:
+	- SweeftDisputeBoard.receiveFeeShare() (src/SweeftDisputeBoard.sol#210-213)
+	- SweeftDisputeBoard.rewardPool (src/SweeftDisputeBoard.sol#203)
+	- rewardPool += remainder (src/SweeftDisputeBoard.sol#747)
+	SweeftDisputeBoard.rewardPool (src/SweeftDisputeBoard.sol#203) can be used in cross function reentrancies:
+	- SweeftDisputeBoard.receiveFeeShare() (src/SweeftDisputeBoard.sol#210-213)
+	- SweeftDisputeBoard.rewardPool (src/SweeftDisputeBoard.sol#203)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-1
+INFO:Detectors:
+Detector: divide-before-multiply
+SweeftDisputeBoard._finalizeAppeal(uint256,SweeftDisputeBoard.Dispute,bool) (src/SweeftDisputeBoard.sol#696-754) performs a multiplication on the result of a division:
+	- perVoter = fee / voters (src/SweeftDisputeBoard.sol#731)
+	- rewardPool += perVoter * voters (src/SweeftDisputeBoard.sol#733)
+SweeftDisputeBoard._finalizeAppeal(uint256,SweeftDisputeBoard.Dispute,bool) (src/SweeftDisputeBoard.sol#696-754) performs a multiplication on the result of a division:
+	- perVoter = fee / voters (src/SweeftDisputeBoard.sol#731)
+	- RewardFunded(disputeId,perVoter * voters) (src/SweeftDisputeBoard.sol#734)
+SweeftDisputeBoard._finalizeAppeal(uint256,SweeftDisputeBoard.Dispute,bool) (src/SweeftDisputeBoard.sol#696-754) performs a multiplication on the result of a division:
+	- perVoter = fee / voters (src/SweeftDisputeBoard.sol#731)
+	- remainder = d.appealBond - (perVoter * voters) (src/SweeftDisputeBoard.sol#735)
+SweeftDisputeBoard._payoutFirstRound(uint256,SweeftDisputeBoard.Dispute) (src/SweeftDisputeBoard.sol#758-782) performs a multiplication on the result of a division:
+	- perVoter = fee / voters (src/SweeftDisputeBoard.sol#767)
+	- rewardPool += perVoter * voters (src/SweeftDisputeBoard.sol#769)
+SweeftDisputeBoard._payoutFirstRound(uint256,SweeftDisputeBoard.Dispute) (src/SweeftDisputeBoard.sol#758-782) performs a multiplication on the result of a division:
+	- perVoter = fee / voters (src/SweeftDisputeBoard.sol#767)
+	- RewardFunded(disputeId,perVoter * voters) (src/SweeftDisputeBoard.sol#770)
+SweeftDisputeBoard._payoutFirstRound(uint256,SweeftDisputeBoard.Dispute) (src/SweeftDisputeBoard.sol#758-782) performs a multiplication on the result of a division:
+	- perVoter = fee / voters (src/SweeftDisputeBoard.sol#767)
+	- remainder = bond - (perVoter * voters) (src/SweeftDisputeBoard.sol#771)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#divide-before-multiply
+INFO:Detectors:
+Detector: reentrancy-no-eth
+Reentrancy in SweeftDAO2.execute(uint256,string) (src/SweeftDAO2.sol#386-419):
+	External calls:
+	- (ok,result) = p.target.call(p.callData) (src/SweeftDAO2.sol#409)
+	State variables written after the call(s):
+	- p.state = ProposalState.Failed (src/SweeftDAO2.sol#411)
+	SweeftDAO2.proposals (src/SweeftDAO2.sol#151) can be used in cross function reentrancies:
+	- SweeftDAO2._castVoteCommon(uint256,uint8,uint256) (src/SweeftDAO2.sol#348-367)
+	- SweeftDAO2.getProposal(uint256) (src/SweeftDAO2.sol#499-501)
+	- SweeftDAO2.isExecutable(uint256) (src/SweeftDAO2.sol#503-506)
+	- SweeftDAO2.proposals (src/SweeftDAO2.sol#151)
+	- SweeftDAO2.propose(address,bytes,string,string,uint64) (src/SweeftDAO2.sol#271-298)
+	- SweeftDAO2.proposeFromDeposit(address,bytes,string,string,uint64) (src/SweeftDAO2.sol#302-330)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-2
+INFO:Detectors:
+Detector: unused-return
+SweeftMarketplace.purchaseWithQuote(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#287-338) ignores return value by (registered,None,pubkey,proven) = PQC_KEYS.pqcKeyStatus(listing.seller) (src/SweeftMarketplace.sol#307)
+SweeftMarketplace.purchaseWithQuoteFromDeposit(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#399-443) ignores return value by (registered,None,pubkey,proven) = PQC_KEYS.pqcKeyStatus(listing.seller) (src/SweeftMarketplace.sol#416)
+SweeftVault._requireRegisteredKey(address) (src/SweeftVault.sol#737-741) ignores return value by (registered,None,pubkey,proven) = PQC_KEYS.pqcKeyStatus(account) (src/SweeftVault.sol#738)
+SweeftVault._requireCarrierSignature(address,bytes,bytes) (src/SweeftVault.sol#810-815) ignores return value by (registered,None,pubkey,proven) = PQC_KEYS.pqcKeyStatus(carrier) (src/SweeftVault.sol#811)
+SweeftVault._requirePqcSignature(address,bytes,bytes) (src/SweeftVault.sol#994-1001) ignores return value by (registered,None,pubkey,proven) = PQC_KEYS.pqcKeyStatus(guardian) (src/SweeftVault.sol#995)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#unused-return
+INFO:Detectors:
+Detector: shadowing-local
+SweeftDisputeBoard._slash(address,uint256,uint8).stake (src/SweeftDisputeBoard.sol#845) shadows:
+	- SweeftDisputeBoard.stake() (src/SweeftDisputeBoard.sol#283-285) (function)
+SweeftDisputeBoard.getDispute(uint256).memberCount (src/SweeftDisputeBoard.sol#935) shadows:
+	- SweeftDisputeBoard.memberCount(uint256) (src/SweeftDisputeBoard.sol#994-996) (function)
+SweeftDisputeBoard.getDispute(uint256).members (src/SweeftDisputeBoard.sol#938) shadows:
+	- SweeftDisputeBoard.members(uint256) (src/SweeftDisputeBoard.sol#998-1000) (function)
+SweeftDisputeBoard.appealInfo(uint256).appealMembers (src/SweeftDisputeBoard.sol#973) shadows:
+	- SweeftDisputeBoard.appealMembers(uint256) (src/SweeftDisputeBoard.sol#1002-1004) (function)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#local-variable-shadowing
+INFO:Detectors:
+Detector: events-access
+SweeftVault.setDisputeBoard(address) (src/SweeftVault.sol#307-311) should emit an event for: 
+	- disputeBoard = board (src/SweeftVault.sol#310) 
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missing-events-access-control
+INFO:Detectors:
+Detector: events-maths
+SweeftDisputeBoard.receiveFeeShare() (src/SweeftDisputeBoard.sol#210-213) should emit an event for: 
+	- rewardPool += msg.value (src/SweeftDisputeBoard.sol#212) 
+SweeftDisputeBoard.setMinStake(uint256) (src/SweeftDisputeBoard.sol#247-249) should emit an event for: 
+	- minStake = newMinStake (src/SweeftDisputeBoard.sol#248) 
+SweeftDisputeBoard.setUnstakeCooldown(uint64) (src/SweeftDisputeBoard.sol#251-253) should emit an event for: 
+	- unstakeCooldown = newCooldown (src/SweeftDisputeBoard.sol#252) 
+SweeftDisputeBoard.setVotingPeriod(uint64) (src/SweeftDisputeBoard.sol#255-257) should emit an event for: 
+	- votingPeriod = newPeriod (src/SweeftDisputeBoard.sol#256) 
+SweeftDisputeBoard.setJoinWindow(uint64) (src/SweeftDisputeBoard.sol#259-261) should emit an event for: 
+	- joinWindow = newWindow (src/SweeftDisputeBoard.sol#260) 
+SweeftDisputeBoard.setAppealWindow(uint64) (src/SweeftDisputeBoard.sol#263-265) should emit an event for: 
+	- appealWindow = newWindow (src/SweeftDisputeBoard.sol#264) 
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missing-events-arithmetic
+INFO:Detectors:
+Detector: missing-zero-check
+SweeftDAO.constructor(address).targetContract (src/SweeftDAO.sol#77) lacks a zero-check on :
+		- target = targetContract (src/SweeftDAO.sol#78)
+SweeftDAO2.setGuardian(address).newGuardian (src/SweeftDAO2.sol#245) lacks a zero-check on :
+		- guardian = newGuardian (src/SweeftDAO2.sol#247)
+SweeftDepositVault.constructor(address,address)._owner (src/SweeftDepositVault.sol#35) lacks a zero-check on :
+		- owner = _owner (src/SweeftDepositVault.sol#36)
+SweeftDepositVault.constructor(address,address)._router (src/SweeftDepositVault.sol#35) lacks a zero-check on :
+		- router = _router (src/SweeftDepositVault.sol#37)
+SweeftDepositVaultFactory.constructor(address)._masterVault (src/SweeftDepositVault.sol#78) lacks a zero-check on :
+		- masterVault = _masterVault (src/SweeftDepositVault.sol#79)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missing-zero-address-validation
+INFO:Detectors:
+Detector: reentrancy-benign
+Reentrancy in SweeftDisputeBoard._openDisputeCommon(uint256,SweeftVault.Escrow,uint256) (src/SweeftDisputeBoard.sol#437-463):
+	External calls:
+	- vault.raiseDispute(escrowId) (src/SweeftDisputeBoard.sol#443)
+	State variables written after the call(s):
+	- disputeCount = disputeId + 1 (src/SweeftDisputeBoard.sol#446)
+	- d.escrowId = escrowId (src/SweeftDisputeBoard.sol#449)
+	- d.raiser = msg.sender (src/SweeftDisputeBoard.sol#450)
+	- d.openedAt = uint64(block.timestamp) (src/SweeftDisputeBoard.sol#451)
+	- d.joinEndsAt = uint64(block.timestamp) + joinWindow (src/SweeftDisputeBoard.sol#452)
+	- d.votingEndsAt = d.joinEndsAt + votingPeriod (src/SweeftDisputeBoard.sol#453)
+	- d.state = DisputeState.Open (src/SweeftDisputeBoard.sol#454)
+	- d.bond = bondAmount (src/SweeftDisputeBoard.sol#455)
+	- d.drawBlock = uint64(block.number) + DRAW_BLOCK_DELAY (src/SweeftDisputeBoard.sol#459)
+	- d.captureSeed = bytes32(block.prevrandao) (src/SweeftDisputeBoard.sol#460)
+Reentrancy in SweeftDAO2._payTreasury(uint256) (src/SweeftDAO2.sol#489-493):
+	External calls:
+	- (ok,None) = treasury.call{value: amount}() (src/SweeftDAO2.sol#491)
+	State variables written after the call(s):
+	- treasuryCredits += amount (src/SweeftDAO2.sol#492)
+Reentrancy in SweeftDAO2._refundBond(address) (src/SweeftDAO2.sol#483-487):
+	External calls:
+	- (ok,None) = to.call{value: PROPOSER_BOND}() (src/SweeftDAO2.sol#485)
+	State variables written after the call(s):
+	- pendingReturns[to] += PROPOSER_BOND (src/SweeftDAO2.sol#486)
+Reentrancy in SweeftDAO2.bindDeposit() (src/SweeftDAO2.sol#187-195):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftDAO2.sol#191)
+	State variables written after the call(s):
+	- depositCredits[msg.sender] += credited (src/SweeftDAO2.sol#193)
+Reentrancy in SweeftDisputeBoard.bindDeposit() (src/SweeftDisputeBoard.sol#298-306):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftDisputeBoard.sol#302)
+	State variables written after the call(s):
+	- depositCredits[msg.sender] += credited (src/SweeftDisputeBoard.sol#304)
+Reentrancy in SweeftMarketplace.bindDeposit() (src/SweeftMarketplace.sol#356-364):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftMarketplace.sol#360)
+	State variables written after the call(s):
+	- depositCredits[msg.sender] += credited (src/SweeftMarketplace.sol#362)
+Reentrancy in SweeftVault.bindDeposit() (src/SweeftVault.sol#430-438):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftVault.sol#434)
+	State variables written after the call(s):
+	- depositCredits[msg.sender] += credited (src/SweeftVault.sol#436)
+Reentrancy in SweeftDepositVault.pullTo(address) (src/SweeftDepositVault.sol#49-57):
+	External calls:
+	- (ok,None) = destination.call{value: pulled}() (src/SweeftDepositVault.sol#53)
+	State variables written after the call(s):
+	- _lastSeenBalance = address(this).balance (src/SweeftDepositVault.sol#55)
+Reentrancy in SweeftDisputeBoard.withdrawVaultCredits() (src/SweeftDisputeBoard.sol#906-912):
+	External calls:
+	- vault.withdrawCredits() (src/SweeftDisputeBoard.sol#909)
+	State variables written after the call(s):
+	- rewardPool += amount (src/SweeftDisputeBoard.sol#910)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-3
+INFO:Detectors:
+Detector: reentrancy-events
+Reentrancy in SweeftDisputeBoard._openDisputeCommon(uint256,SweeftVault.Escrow,uint256) (src/SweeftDisputeBoard.sol#437-463):
+	External calls:
+	- vault.raiseDispute(escrowId) (src/SweeftDisputeBoard.sol#443)
+	Event emitted after the call(s):
+	- DisputeOpened(disputeId,escrowId,msg.sender,d.joinEndsAt,d.votingEndsAt,bondAmount) (src/SweeftDisputeBoard.sol#462)
+Reentrancy in SweeftDAO2.bindDeposit() (src/SweeftDAO2.sol#187-195):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftDAO2.sol#191)
+	Event emitted after the call(s):
+	- DepositBound(msg.sender,vaultAddr,credited) (src/SweeftDAO2.sol#194)
+Reentrancy in SweeftDisputeBoard.bindDeposit() (src/SweeftDisputeBoard.sol#298-306):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftDisputeBoard.sol#302)
+	Event emitted after the call(s):
+	- DepositBound(msg.sender,vaultAddr,credited) (src/SweeftDisputeBoard.sol#305)
+Reentrancy in SweeftMarketplace.bindDeposit() (src/SweeftMarketplace.sol#356-364):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftMarketplace.sol#360)
+	Event emitted after the call(s):
+	- DepositBound(msg.sender,vaultAddr,credited) (src/SweeftMarketplace.sol#363)
+Reentrancy in SweeftVault.bindDeposit() (src/SweeftVault.sol#430-438):
+	External calls:
+	- credited = SweeftDepositVault(address(vaultAddr)).pullTo(address(this)) (src/SweeftVault.sol#434)
+	Event emitted after the call(s):
+	- DepositBound(msg.sender,vaultAddr,credited) (src/SweeftVault.sol#437)
+Reentrancy in SweeftDAO.execute(uint256,string) (src/SweeftDAO.sol#131-160):
+	External calls:
+	- (ok,result) = p.target.call(p.callData) (src/SweeftDAO.sol#149)
+	Event emitted after the call(s):
+	- ProposalExecuted(proposalId,result) (src/SweeftDAO.sol#159)
+Reentrancy in SweeftDepositVault.pullTo(address) (src/SweeftDepositVault.sol#49-57):
+	External calls:
+	- (ok,None) = destination.call{value: pulled}() (src/SweeftDepositVault.sol#53)
+	Event emitted after the call(s):
+	- DepositPulled(owner,pulled,destination) (src/SweeftDepositVault.sol#56)
+Reentrancy in SweeftMarketplace.purchase(uint256,uint64,uint256,bytes32) (src/SweeftMarketplace.sol#234-259):
+	External calls:
+	- escrowId = vault.createEscrowWithLogistics{value: msg.value}(msg.sender,listing.seller,listing.logisticsPartner,deliveryDeadline,msg.value,listing.logisticsFee) (src/SweeftMarketplace.sol#254-256)
+	Event emitted after the call(s):
+	- ListingPurchased(listingId,escrowId,msg.sender,listing.seller,listing.price) (src/SweeftMarketplace.sol#258)
+Reentrancy in SweeftMarketplace.purchaseFromDeposit(uint256,uint64,uint256,bytes32) (src/SweeftMarketplace.sol#368-394):
+	External calls:
+	- escrowId = vault.createEscrowWithLogistics{value: listing.price}(msg.sender,listing.seller,listing.logisticsPartner,deliveryDeadline,listing.price,listing.logisticsFee) (src/SweeftMarketplace.sol#389-391)
+	Event emitted after the call(s):
+	- ListingPurchased(listingId,escrowId,msg.sender,listing.seller,listing.price) (src/SweeftMarketplace.sol#393)
+Reentrancy in SweeftMarketplace.purchaseWithQuote(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#287-338):
+	External calls:
+	- escrowId = vault.createEscrowWithLogistics{value: msg.value}(msg.sender,listing.seller,listing.logisticsPartner,deliveryDeadline,msg.value,listing.logisticsFee) (src/SweeftMarketplace.sol#333-335)
+	Event emitted after the call(s):
+	- ListingPurchased(listingId,escrowId,msg.sender,listing.seller,quotePrice) (src/SweeftMarketplace.sol#337)
+Reentrancy in SweeftMarketplace.purchaseWithQuoteFromDeposit(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#399-443):
+	External calls:
+	- escrowId = vault.createEscrowWithLogistics{value: quotePrice}(msg.sender,listing.seller,listing.logisticsPartner,deliveryDeadline,quotePrice,listing.logisticsFee) (src/SweeftMarketplace.sol#438-440)
+	Event emitted after the call(s):
+	- ListingPurchased(listingId,escrowId,msg.sender,listing.seller,quotePrice) (src/SweeftMarketplace.sol#442)
+Reentrancy in SweeftOracleRegistry.slashVerifier(address,address) (src/SweeftOracleRegistry.sol#157-165):
+	External calls:
+	- (ok,None) = to.call{value: amount}() (src/SweeftOracleRegistry.sol#162)
+	Event emitted after the call(s):
+	- VerifierSlashed(verifier,to,amount) (src/SweeftOracleRegistry.sol#164)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-4
+INFO:Detectors:
+Detector: timestamp
+SweeftDAO.castVote(uint256,uint8) (src/SweeftDAO.sol#110-127) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= p.votingEndsAt (src/SweeftDAO.sol#113)
+SweeftDAO.execute(uint256,string) (src/SweeftDAO.sol#131-160) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < p.votingEndsAt (src/SweeftDAO.sol#134)
+SweeftDAO.isExecutable(uint256) (src/SweeftDAO.sol#167-170) uses timestamp for comparisons
+	Dangerous comparisons:
+	- p.state == ProposalState.Open && block.timestamp >= p.votingEndsAt (src/SweeftDAO.sol#169)
+SweeftDAO2._castVoteCommon(uint256,uint8,uint256) (src/SweeftDAO2.sol#348-367) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= p.votingEndsAt (src/SweeftDAO2.sol#351)
+SweeftDAO2.execute(uint256,string) (src/SweeftDAO2.sol#386-419) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < p.executeAfter (src/SweeftDAO2.sol#391)
+SweeftDAO2.veto(uint256) (src/SweeftDAO2.sol#422-431) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= p.executeAfter (src/SweeftDAO2.sol#426)
+SweeftDAO2.cancel(uint256) (src/SweeftDAO2.sol#434-443) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= p.votingEndsAt (src/SweeftDAO2.sol#438)
+SweeftDAO2.expireProposal(uint256) (src/SweeftDAO2.sol#446-454) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < uint256(p.executeAfter) + PROPOSAL_TTL (src/SweeftDAO2.sol#449)
+SweeftDAO2.isExecutable(uint256) (src/SweeftDAO2.sol#503-506) uses timestamp for comparisons
+	Dangerous comparisons:
+	- p.state == ProposalState.Open && block.timestamp >= p.executeAfter (src/SweeftDAO2.sol#505)
+SweeftDisputeBoard.appealFromDeposit(uint256) (src/SweeftDisputeBoard.sol#332-355) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= d.unlockAt (src/SweeftDisputeBoard.sol#335)
+	- i < d.memberCount (src/SweeftDisputeBoard.sol#350)
+SweeftDisputeBoard.requestUnstake() (src/SweeftDisputeBoard.sol#370-375) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < lockedUntil[msg.sender] (src/SweeftDisputeBoard.sol#372)
+SweeftDisputeBoard.withdrawStake() (src/SweeftDisputeBoard.sol#377-391) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < lockedUntil[msg.sender] (src/SweeftDisputeBoard.sol#380)
+	- unstakeAvailableAt[msg.sender] == 0 || block.timestamp < unstakeAvailableAt[msg.sender] (src/SweeftDisputeBoard.sol#381)
+SweeftDisputeBoard.selectPanel(uint256) (src/SweeftDisputeBoard.sol#497-520) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < d.joinEndsAt (src/SweeftDisputeBoard.sol#502)
+	- block.timestamp >= d.votingEndsAt (src/SweeftDisputeBoard.sol#503)
+SweeftDisputeBoard.castVote(uint256,bool) (src/SweeftDisputeBoard.sol#524-547) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= d.votingEndsAt (src/SweeftDisputeBoard.sol#529)
+SweeftDisputeBoard.resolveExpired(uint256) (src/SweeftDisputeBoard.sol#554-563) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < d.votingEndsAt (src/SweeftDisputeBoard.sol#557)
+SweeftDisputeBoard._recordFirstOutcome(uint256,SweeftDisputeBoard.Dispute,bool) (src/SweeftDisputeBoard.sol#565-583) uses timestamp for comparisons
+	Dangerous comparisons:
+	- i < d.memberCount (src/SweeftDisputeBoard.sol#574)
+SweeftDisputeBoard.finalize(uint256) (src/SweeftDisputeBoard.sol#587-598) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < d.unlockAt (src/SweeftDisputeBoard.sol#590)
+SweeftDisputeBoard.appeal(uint256) (src/SweeftDisputeBoard.sol#603-629) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= d.unlockAt (src/SweeftDisputeBoard.sol#606)
+	- i < d.memberCount (src/SweeftDisputeBoard.sol#624)
+SweeftDisputeBoard.drawAppealPanel(uint256) (src/SweeftDisputeBoard.sol#633-658) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= d.appealVotingEndsAt (src/SweeftDisputeBoard.sol#637)
+SweeftDisputeBoard.castAppealVote(uint256,bool) (src/SweeftDisputeBoard.sol#661-682) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= d.appealVotingEndsAt (src/SweeftDisputeBoard.sol#664)
+SweeftDisputeBoard.resolveAppealExpired(uint256) (src/SweeftDisputeBoard.sol#687-694) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < d.appealVotingEndsAt (src/SweeftDisputeBoard.sol#690)
+SweeftDisputeBoard._extendLock(address,uint64) (src/SweeftDisputeBoard.sol#854-858) uses timestamp for comparisons
+	Dangerous comparisons:
+	- until > lockedUntil[member] (src/SweeftDisputeBoard.sol#855)
+SweeftMarketplace.purchaseWithQuote(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#287-338) uses timestamp for comparisons
+	Dangerous comparisons:
+	- expiresAt <= block.timestamp (src/SweeftMarketplace.sol#301)
+SweeftMarketplace.purchaseWithQuoteFromDeposit(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#399-443) uses timestamp for comparisons
+	Dangerous comparisons:
+	- expiresAt <= block.timestamp (src/SweeftMarketplace.sol#413)
+SweeftVault.attestEvidence(uint256,address,bytes32,uint64,uint64,bytes) (src/SweeftVault.sol#488-527) uses timestamp for comparisons
+	Dangerous comparisons:
+	- issuedAt > block.timestamp (src/SweeftVault.sol#505)
+	- block.timestamp > expiresAt (src/SweeftVault.sol#507)
+SweeftVault.attestCarrierEvidence(uint256,string,string,bytes32,uint64,uint64,bytes) (src/SweeftVault.sol#540-589) uses timestamp for comparisons
+	Dangerous comparisons:
+	- issuedAt > block.timestamp (src/SweeftVault.sol#561)
+	- block.timestamp > expiresAt (src/SweeftVault.sol#563)
+	- e.evidenceAttested = deliveredStatus || (e.verifierAttestations >= _verifierThreshold()) (src/SweeftVault.sol#586)
+SweeftVault.isReleaseEligible(uint256) (src/SweeftVault.sol#704-714) uses timestamp for comparisons
+	Dangerous comparisons:
+	- (e.carrierDelivered || e.evidenceAttested) && block.timestamp >= e.deliveryDeadline (src/SweeftVault.sol#710)
+SweeftVault.isRefundable(uint256) (src/SweeftVault.sol#716-725) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= e.deliveryDeadline (src/SweeftVault.sol#724)
+SweeftVault._validateDeadline(uint64) (src/SweeftVault.sol#731-735) uses timestamp for comparisons
+	Dangerous comparisons:
+	- deliveryDeadline < nowTs + MIN_WINDOW (src/SweeftVault.sol#733)
+	- deliveryDeadline > nowTs + MAX_WINDOW (src/SweeftVault.sol#734)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Detectors:
+Detector: assembly
+SweeftDAO.execute(uint256,string) (src/SweeftDAO.sol#131-160) uses assembly
+	- INLINE ASM (src/SweeftDAO.sol#152-154)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#assembly-usage
+INFO:Detectors:
+Detector: pragma
+2 different versions of Solidity are used:
+	- Version constraint ^0.8.24 is used by:
+		-^0.8.24 (src/SweeftDAO.sol#2)
+		-^0.8.24 (src/SweeftDAO2.sol#2)
+		-^0.8.24 (src/SweeftDisputeBoard.sol#2)
+		-^0.8.24 (src/SweeftMarketplace.sol#2)
+		-^0.8.24 (src/SweeftOracleRegistry.sol#2)
+		-^0.8.24 (src/SweeftVault.sol#2)
+	- Version constraint 0.8.24 is used by:
+		-0.8.24 (src/SweeftDepositVault.sol#2)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#different-pragma-directives-are-used
+INFO:Detectors:
+Detector: cyclomatic-complexity
+SweeftDisputeBoard._drawPanel(SweeftDisputeBoard.Dispute,SweeftVault.Escrow,uint256,uint8) (src/SweeftDisputeBoard.sol#790-842) has a high cyclomatic complexity (12).
+SweeftMarketplace.purchaseWithQuote(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#287-338) has a high cyclomatic complexity (14).
+SweeftMarketplace.purchaseWithQuoteFromDeposit(uint256,uint64,uint256,uint64,bytes) (src/SweeftMarketplace.sol#399-443) has a high cyclomatic complexity (14).
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#cyclomatic-complexity
+INFO:Detectors:
+Detector: low-level-calls
+Low level call in SweeftDAO.execute(uint256,string) (src/SweeftDAO.sol#131-160):
+	- (ok,result) = p.target.call(p.callData) (src/SweeftDAO.sol#149)
+Low level call in SweeftDAO2.withdrawVoteStake(uint256) (src/SweeftDAO2.sol#370-380):
+	- (ok,None) = msg.sender.call{value: amount}() (src/SweeftDAO2.sol#377)
+Low level call in SweeftDAO2.execute(uint256,string) (src/SweeftDAO2.sol#386-419):
+	- (ok,result) = p.target.call(p.callData) (src/SweeftDAO2.sol#409)
+Low level call in SweeftDAO2.withdrawReturn() (src/SweeftDAO2.sol#460-467):
+	- (ok,None) = msg.sender.call{value: amount}() (src/SweeftDAO2.sol#464)
+Low level call in SweeftDAO2.withdrawTreasuryCredits() (src/SweeftDAO2.sol#469-477):
+	- (ok,None) = treasury.call{value: amount}() (src/SweeftDAO2.sol#474)
+Low level call in SweeftDAO2._refundBond(address) (src/SweeftDAO2.sol#483-487):
+	- (ok,None) = to.call{value: PROPOSER_BOND}() (src/SweeftDAO2.sol#485)
+Low level call in SweeftDAO2._payTreasury(uint256) (src/SweeftDAO2.sol#489-493):
+	- (ok,None) = treasury.call{value: amount}() (src/SweeftDAO2.sol#491)
+Low level call in SweeftDepositVault.pullTo(address) (src/SweeftDepositVault.sol#49-57):
+	- (ok,None) = destination.call{value: pulled}() (src/SweeftDepositVault.sol#53)
+Low level call in SweeftDisputeBoard.withdrawStake() (src/SweeftDisputeBoard.sol#377-391):
+	- (ok,None) = msg.sender.call{value: amount}() (src/SweeftDisputeBoard.sol#388)
+Low level call in SweeftDisputeBoard._send(address,uint256) (src/SweeftDisputeBoard.sol#860-864):
+	- (ok,None) = address(to).call{value: amount}() (src/SweeftDisputeBoard.sol#862)
+Low level call in SweeftOracleRegistry.withdrawStake() (src/SweeftOracleRegistry.sol#92-99):
+	- (ok,None) = msg.sender.call{value: amount}() (src/SweeftOracleRegistry.sol#97)
+Low level call in SweeftOracleRegistry.slashVerifier(address,address) (src/SweeftOracleRegistry.sol#157-165):
+	- (ok,None) = to.call{value: amount}() (src/SweeftOracleRegistry.sol#162)
+Low level call in SweeftVault.withdrawCredits() (src/SweeftVault.sol#644-651):
+	- (ok,None) = msg.sender.call{value: amount}() (src/SweeftVault.sol#648)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#low-level-calls
+INFO:Detectors:
+Detector: unused-state
+SweeftDAO.CHOICE_ABSTAIN (src/SweeftDAO.sol#65) is never used in SweeftDAO (src/SweeftDAO.sol#11-171)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#unused-state-variable
+INFO:Slither:contracts/ analyzed (15 contracts with 102 detectors), 100 result(s) found

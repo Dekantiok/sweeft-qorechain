@@ -22,8 +22,8 @@ winners announced **16 Dec** (live demo show) · prizes paid Dec 17–22 in stab
 ## 2. Category main requirements
 
 - [x] `pqcVerify` on sensitive actions — release/refund/carrier/verifier/quote, domain-separated, per-escrow nonces
-- [x] Two-stage QCAI audit — **eight stages**, Stage 8: 78/100 MEDIUM on live v10 (PDF + mapping in `docs/AUDIT.md`). **v11 is unaudited** — Stage 9 follows the live native E2E.
-- [x] Foundry tests — **227 passing**, incl. adversarial + invariant suites; **213 Django tests**
+- [x] QCAI audit — **nine stages**, Stage 9: **72/100 HIGH on live v11** (PDF `docs/audit/stage-9/QoreChain_Audit_Contract_1796130453802.pdf` + mapping in `docs/AUDIT.md`); Stage 8 78/100 MEDIUM on live v10. No new fund-loss path; all 7 findings false-positive/already-fixed/config control.
+- [x] Foundry tests — **227 passing**, incl. adversarial + invariant suites; **197 Django tests**
 - [x] Scoped EVM window — `integrations/qorechain/window.py` (4000 blocks / 160 txs / 20 QOR cap), relayer/testnet-only
 - [x] **Jury Q&A one-liner ready** (finalists get a 48h change request — answer fast): "The window bounds only the testnet relayer gas-payer; browser users sign natively via QoreX `signAndBroadcast` — funds move bank-lane into personal deposit vaults (`bindDeposit` + non-payable twins), and every movement out is `pqcVerify`-gated on-chain with per-escrow nonces."
 

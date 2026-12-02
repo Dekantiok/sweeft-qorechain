@@ -1,0 +1,35 @@
+QoreChain AI Security Audit Report
+Generated: 12/1/2026, 2:07:33 PM
+Blockchain: ethereum
+Overall Security Score: 72/100
+Risk Level: HIGH
+Quantum Readiness: not scored for this setting
+Total Vulnerabilities: 7
+
+Executive Summary: several high-risk issues including potential reentrancy
+in the funds release path and missing access controls on critical functions.
+Medium issues include potential integer overflows in fee calculations and
+unchecked return values from external calls. Good practices in PQC
+verification and credits-only settlement.
+
+1. Potential Reentrancy in Funds Release Path — HIGH —
+   SweeftVault.sol:release() — ensure external calls in _settleRelease are
+   secured / robust reentrancy protection.
+2. Missing Access Control on Critical Functions — HIGH —
+   SweeftVault.sol:setDisputeBoard(), setMarketplace(), setDepositFactory() —
+   add validation / restrict to authorized entities.
+3. Potential Overflow in Fee Calculation — MEDIUM —
+   SweeftVault.sol:_feeForAmount() — add explicit overflow checks.
+4. Unchecked Return Values from External Calls — MEDIUM —
+   SweeftVault.sol:withdrawCredits(), _requirePqcSignature(),
+   _requireCarrierSignature(), _requireVerifierSignature() — check returns.
+5. Potential Oracle Manipulation — MEDIUM —
+   SweeftVault.sol:attestEvidence(), _verifierThreshold() — additional
+   verification / multi-source validation.
+6. Unbounded Loop in Panel Drawing — LOW —
+   SweeftDisputeBoard.sol:_drawPanel() — stricter limits on attempts.
+7. Missing ERC Standards Implementation — LOW —
+   SweeftVault.sol — consider ERC standards for interoperability.
+
+NOTE: dashboard PDF not yet archived — save the exported PDF here as
+QoreChain_Audit_Contract_<id>.pdf. This txt is the pasted report text for triage.
